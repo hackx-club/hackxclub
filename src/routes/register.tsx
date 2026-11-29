@@ -1109,15 +1109,12 @@ function RegisterPage() {
                       type="text"
                       value={transactionId}
                       onChange={(e) => setTransactionId(e.target.value)}
-                      placeholder="e.g. 432109876543 or test ID TEST-TXN-499X"
+                      placeholder="e.g. 432109876543 or 12-digit UTR"
                       className={field}
                       required
                     />
                     <span className="text-[11px] text-muted-foreground">
-                      Found in your UPI payment receipt. For local testing, use{" "}
-                      <code className="text-foreground font-mono bg-muted px-1 rounded">
-                        TEST-TXN-499X
-                      </code>
+                      Found in your UPI payment receipt (12-digit UTR or transaction reference number).
                     </span>
                     {errors["transaction_id"] && (
                       <span className="text-destructive">{errors["transaction_id"]}</span>

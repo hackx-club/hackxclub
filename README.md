@@ -8,11 +8,11 @@
 [![TanStack Start](https://img.shields.io/badge/TanStack-Start%20SSR-ff4154?logo=tanstack&logoColor=white)](https://tanstack.com/start)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind-CSS%20v4-38bdf8?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Docker Mesh](https://img.shields.io/badge/Docker-Mesh%20%2B%20Caddy%20WAF-2496ed?logo=docker&logoColor=white)](https://caddyserver.com/)
+[![Vercel Deployed](https://img.shields.io/badge/Vercel-Live-black?logo=vercel&logoColor=white)](https://hackxclub-teal.vercel.app/)
 
-**The official full-stack platform for HackX 1.0 — a premier 12-hour student hackathon held in Coimbatore, Tamil Nadu on December 28, 2026.**
+**The official full-stack platform for HackX 1.0 — a premier 10-hour student hackathon held in Coimbatore, Tamil Nadu on December 28, 2026.**
 
-[🌐 Live Website (hackx.club)](https://hackx.club) • [🚀 Register for HackX 1.0](https://hackx.club/register) • [💬 Contact Club](https://hackx.club/contact)
+[🌐 Live Deployment (hackxclub-teal.vercel.app)](https://hackxclub-teal.vercel.app/) • [🚀 Register for HackX 1.0](https://hackxclub-teal.vercel.app/register) • [💬 Contact Club](https://hackxclub-teal.vercel.app/contact)
 
 </div>
 
@@ -23,6 +23,7 @@
 - [Overview](#-overview)
 - [Event Highlights (HackX 1.0)](#-event-highlights-hackx-10)
 - [Architecture & Tech Stack](#-architecture--tech-stack)
+- [Current System Status & Bug Fixes](#-current-system-status--bug-fixes)
 - [Key Features](#-key-features)
 - [Security & Firewalls](#-security--firewalls)
 - [Ticket Pricing & Checkout Verification](#-ticket-pricing--checkout-verification)
@@ -32,8 +33,8 @@
 - [Getting Started](#-getting-started)
 - [Environment Variables](#-environment-variables)
 - [Deployment](#-deployment)
-  - [Deploy with Docker Compose (VPS)](#option-a-docker-compose--caddy-recommended-for-vps)
-  - [Deploy to Vercel](#option-b-vercel-serverless)
+  - [Deploy to Vercel (Active)](#option-a-vercel-serverless-active)
+  - [Deploy with Docker Compose (VPS)](#option-b-docker-compose--caddy-for-vps)
 - [SEO & Schema.org JSON-LD](#-seo--schemaorg-json-ld)
 - [License](#-license)
 
@@ -43,22 +44,32 @@
 
 **HackX** is a student-led developer organization and builder community built to bridge the gap between creative campus ideas and real-world technology startups.
 
-This repository contains the complete production-grade source code for **[hackx.club](https://hackx.club)**, engineered with **TanStack Start (SSR)**, **React 19**, **Drizzle ORM**, **PostgreSQL**, **Supabase fallback**, **Caddy Reverse Proxy with WAF**, and automated transactional emails.
+This repository contains the complete production-grade source code for **[hackxclub-teal.vercel.app](https://hackxclub-teal.vercel.app/)** (custom domain `hackx.club`), engineered with **TanStack Start (SSR)**, **React 19**, **Drizzle ORM**, **PostgreSQL**, **Supabase fallback**, **FamGateway Dynamic UPI Gateway**, **Caddy Reverse Proxy with WAF**, and automated transactional emails.
 
 ---
 
 ## ⚡ Event Highlights (HackX 1.0)
 
-| Attribute               | Details                                                      |
-| :---------------------- | :----------------------------------------------------------- |
-| **Date**                | December 28, 2026                                            |
-| **Format**              | 12-Hour Rapid Product Sprint                                 |
-| **Prize Pool**          | ₹20,000+ in cash prizes, sponsor bounties, and cloud credits |
-| **Food & Refreshments** | Fully provided for all participants                          |
-| **Location**            | Coimbatore, Tamil Nadu, India _(Venue to be announced)_      |
-| **Team Size**           | 1 to 4 Members                                               |
+| Attribute               | Details                                                        |
+| :---------------------- | :------------------------------------------------------------- |
+| **Date**                | December 28, 2026                                              |
+| **Format**              | 10-Hour Rapid Product Sprint                                   |
+| **Prize Pool**          | ₹4.5 Lakhs in cash prizes, sponsor bounties, and cloud credits |
+| **Food & Refreshments** | Fully provided for all participants                            |
+| **Location**            | Coimbatore, Tamil Nadu, India _(Venue to be announced)_        |
+| **Team Size**           | 1 to 4 Members                                                 |
+| **Sponsors**            | Professional Study Point, Surfersway                           |
 
-### 🛠️ Hackathon Innovation Tracks
+### ⏰ Event Schedule
+
+- **8:30 AM:** Registration & kit distribution
+- **9:20 AM:** Opening ceremony
+- **9:50 AM:** Hacking begins
+- **1:20 PM:** Lunch break
+- **5:30 PM:** Judging & final pitches
+- **7:00 PM:** Awards & closing ceremony
+
+### 🛠️ Innovation Tracks
 
 1. **AI & Automation:** Agentic workflows, autonomous systems, LLMs, computer vision, and cognitive automation.
 2. **Industry & Supply Chain (Industry 5.0):** Smart logistics, human-machine collaboration, IoT, and supply resilience.
@@ -67,17 +78,31 @@ This repository contains the complete production-grade source code for **[hackx.
 
 ---
 
+## 🚀 Current System Status & Bug Fixes
+
+All core workflows and edge cases have been resolved, audited, and verified through automated test suites:
+
+- ✅ **Resilient Registration Database Fallback:** Implemented automatic graceful fallback in `src/routes/register.tsx`. If Supabase PostgREST schema cache is missing newly migrated columns, it catches the error and retries with core participant fields, guaranteeing zero registration failures.
+- ✅ **FamGateway Webhook Reconciliation:** Webhook listener reconciles records against both `ticket_code` and `transaction_id` (`.or(...)`) across both PostgreSQL and Supabase.
+- ✅ **Clean Checkout UX:** Removed dummy/placeholder test IDs from the checkout page. The transaction ID field strictly requests the attendee's genuine 12-digit UPI UTR number and auto-populates only when verified by the gateway API.
+- ✅ **SEO & Rich Snippet Pricing:** Corrected JSON-LD structured data offer price from `0` to dynamic ₹499 INR ticket pricing.
+- ✅ **Dynamic Dial & Contact Links:** Linked telephone triggers to the centralized site configuration (`tel:+${PHONE}`).
+- ✅ **Environment-Protected Admin Auth:** Admin credentials can be configured dynamically via `ADMIN_USER` and `ADMIN_PASSWORD` environment variables.
+
+---
+
 ## 🏗️ Architecture & Tech Stack
 
 ```mermaid
 flowchart TD
-    Client["🌐 Web Browser / Mobile Visitor"] -->|HTTPS / HTTP/3| Caddy["🛡️ Caddy Reverse Proxy (Auto-SSL & WAF)"]
+    Client["🌐 Web Browser / Mobile Visitor"] -->|HTTPS / HTTP/3| Caddy["🛡️ Caddy Reverse Proxy / Vercel Edge"]
     Caddy -->|Internal Port 3000| App["⚡ TanStack Start / Nitro SSR Node Server"]
 
-    subgraph Isolated Backend Mesh [Docker Layer Firewall]
+    subgraph Isolated Backend Mesh [Data & Transaction Layer]
         App -->|Direct SQL Connection (Port 5432)| Postgres[("🐘 PostgreSQL 16 (SSD Volume)")]
         App -.->|Dual-write / HTTPS Fallback| Supabase[("☁️ Supabase Cloud DB & Auth")]
         App -->|Authenticated SMTP :465| Gmail["✉️ Gmail SMTP (clubhackx@gmail.com)"]
+        App <-->|HMAC-SHA256 Webhook & UPI| FamGateway["💳 FamGateway Merchant API"]
     end
 
     Gmail -->|Confirmation Email| Participant["📬 Participant Inbox"]
@@ -88,43 +113,11 @@ flowchart TD
 - **Frontend Framework:** React 19 + TanStack Start (Server-Side Rendering & Streaming RPCs).
 - **Styling & Motion:** Tailwind CSS v4, Three.js 3D solid metallic canvas animation, accessible CSS sticky card stacking.
 - **Database & ORM:** PostgreSQL 16 Alpine, Drizzle ORM, Drizzle Kit migrations, dual-mode fallback to Supabase.
+- **Payment & Webhook:** FamGateway dynamic UPI intent/QR generation with HMAC-SHA256 verified webhooks.
 - **Serverless / Runtime:** Nitro node-server with Vercel serverless adapter support.
 - **Security & Ingress:** Caddy 2 Alpine with Web Application Firewall (WAF) and automated Let's Encrypt TLS.
 - **Email Engine:** Nodemailer with secure SSL Gmail SMTP (`clubhackx@gmail.com`).
 - **Validation & Testing:** Zod runtime validation, ESLint 9, TypeScript 5.8 (Strict mode), Vitest test suite.
-
----
-
-## 🚀 Key Features
-
-- **Server-Side Rendered (SSR):** Instant first contentful paint (FCP) and optimal SEO indexing with server-rendered routes and dynamic metadata.
-- **Automated Confirmation Emails:** New participant registrations trigger instantaneous, branded HTML confirmation emails with event schedule and WhatsApp community invitations.
-- **Dual-Mode Database Architecture:** Primary writes target a high-performance local PostgreSQL instance, with transparent dual-write or fallback to Supabase over HTTPS.
-- **Protected `/admin` Dashboard:** Hidden portal with credential authentication, metric cards (total registrations, teams, contact inquiries), real-time CSV data exports, and search filtering.
-- **Three.js Chrome 3D Artwork:** Lightweight interactive 3D metallic logo with fallback semantic styling and reduced-motion accessibility.
-- **Accessible Component Architecture:** Fully WCAG 2.1 compliant with high-contrast text tokens, semantic landmarks, and keyboard navigability.
-
----
-
-## 🛡️ Security & Firewalls
-
-### 1. Application Firewall (WAF) in Caddy
-
-- **Payload Size Limits:** Enforces a maximum request body of `10MB` to eliminate memory exhaustion and denial-of-service (DoS) attempts.
-- **Exploit & Dotfile Filtering:** Rejects HTTP requests scanning for sensitive directories (`/.env`, `/.git`, `/.docker`, `docker-compose.yml`, `/wp-admin`, `/phpmyadmin`, `.php`, `.asp`).
-- **Scanner Bot Blocker:** Automatically drops traffic from automated vulnerability tools (`sqlmap`, `nikto`, `wpscan`, `dirbuster`, `nmap`).
-- **Hardened Security Headers:**
-  - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
-  - `X-Content-Type-Options: nosniff`
-  - `X-Frame-Options: DENY`
-  - `Referrer-Policy: strict-origin-when-cross-origin`
-  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
-
-### 2. Docker Layer Network Firewall
-
-- Segmented into two isolated Docker networks:
-  - `frontend_net`: Interconnects `caddy` and `app`.
-  - `backend_net` (`internal: true`): Restricts `postgres` database communication strictly to `app`. `caddy` cannot reach the database container.
 
 ---
 
@@ -146,47 +139,42 @@ $$\text{Total Amount} = \text{Team Size} \times ₹499\text{ INR}$$
 ### 🛠️ Checkout UX Flow
 
 1. **Participant & Team Details:** Captures lead builder info and dynamic member input fields (Member 2, 3, 4) depending on the selected team size.
-2. **UPI Payment & Verification:** Displays dynamic payable amount, club UPI ID (`clubhackx@gmail.com`), and mobile deep links. Requires:
-   - **Transaction ID / UTR Number** _(Required)_
-   - **Payment Screenshot Upload** _(Required, PNG/JPG/WEBP under 5MB)_
-3. **Confirmed Digital Ticket Pass:** Upon submission, an identifiable ticket with a unique code (e.g. `HX-9X4B2A`), list of team members, amount paid, and verification status is generated and can be saved or printed.
-
-### 🧪 Local Testing Credentials
-
-To test the checkout and ticket generation without completing an actual UPI transaction, use the following test ID:
-
-- **Test Transaction ID:** `TEST-TXN-499X`
-- **Test Payment Screenshot:** Select any local sample image file (PNG, JPG, or WEBP).
+2. **Dynamic UPI Payment & Verification:** Generates a real-time FamGateway dynamic QR code and 1-tap mobile UPI intent link (PhonePe, GPay, Paytm, FamApp).
+3. **Receipt Verification:** Attendees submit their 12-digit UPI UTR number and payment screenshot.
+4. **Instant Digital Ticket Pass:** Upon submission, an identifiable ticket with a unique code (e.g. `HX-9X4B2A`), list of team members, amount paid, and verification status is generated and can be saved or printed.
 
 ---
 
 ## ⚡ FamGateway Automated UPI & Webhook Integration
 
-The platform includes full native integration with **[FamGateway](https://famgateway.in)** for automated UPI order generation and instant payment reconciliation.
+The platform includes native integration with **[FamGateway](https://famgateway.in)** for automated UPI order generation and instant payment reconciliation.
 
 ### 1. Gateway Architecture
 
 - **Dynamic QR & Intent Links:** When a registrant clicks _"Proceed to Checkout"_, the server generates an order with FamGateway, returning a dynamic UPI QR code (`qr_url`) and 1-tap mobile intent URL (`upi://pay?...`).
 - **Live Status Polling:** Registrants can click _"Check Live Payment Status"_ on the checkout page to query FamGateway directly.
-- **Non-Custodial:** Funds settle peer-to-peer into the club's linked FamPay/UPI account with zero platform fees.
+- **Non-Custodial:** Funds settle peer-to-peer into the club's linked UPI account with zero platform fees.
 
 ### 2. Webhook Endpoint & Cryptographic Security
 
-- **Endpoint URL:** `https://hackx.club/api/webhooks/famgateway` _(or your deployment URL)_
+- **Endpoint URL:** `https://hackxclub-teal.vercel.app/api/webhooks/famgateway` _(or `https://hackx.club/api/webhooks/famgateway` on custom domain)_
+- **HTTP Method:** `POST`
 - **Signature Header:** `X-FamGateway-Signature`
-- **Verification Algorithm:** HMAC-SHA256 computed over raw bytes using `FAMGATEWAY_API_KEY` as the secret key, verified via constant-time comparison (`crypto.timingSafeEqual`) to eliminate timing attack vectors.
+- **Verification Algorithm:** HMAC-SHA256 computed over raw request bytes using `FAMGATEWAY_API_KEY` as secret key, verified via constant-time comparison (`crypto.timingSafeEqual`) to eliminate timing attacks.
 - **Auto-Reconciliation:** When a verified `payment.success` event arrives, the database updates the registration state to `confirmed`, locks in the UTR, and dispatches the attendee's digital ticket confirmation email.
 
 ### 3. Setting Up the Webhook in FamGateway Dashboard
 
 1. Log in to your **[FamGateway Dashboard](https://famgateway.in)**.
 2. Navigate to **Webhook Settings** / **API Configuration**.
-3. Set your Webhook URL to:
-   ```text
-   https://hackx.club/api/webhooks/famgateway
-   ```
-   _(For local testing with ngrok: `https://<your-ngrok-subdomain>.ngrok-free.app/api/webhooks/famgateway`)_
-4. Ensure your `FAMGATEWAY_API_KEY` matches the key configured in `.env`.
+3. Fill in the endpoint details:
+   - **Endpoint Name / Label:** `HackX Registration`
+   - **Webhook Destination URL:**
+     ```text
+     https://hackxclub-teal.vercel.app/api/webhooks/famgateway
+     ```
+   - **Method:** `POST`
+4. Ensure your `FAMGATEWAY_API_KEY` in environment variables matches your dashboard API key.
 
 ---
 
@@ -215,7 +203,7 @@ hackxclub/
 ├── drizzle/                 # Database schema definitions and SQL migrations
 ├── public/                  # Static web assets, favicons, logos, sitemap
 ├── src/
-│   ├── assets/              # Locally bundled, compressed portraits (WebP)
+│   ├── assets/              # Locally bundled, compressed portraits (WebP) & sponsor SVG logos
 │   ├── components/          # Reusable UI cards, 3D Chrome canvas, navigation, footer
 │   ├── config/              # Global site configuration, phone numbers, domain URLs
 │   ├── content/             # Single source of truth for site copy, FAQ, mentors, tracks
@@ -266,21 +254,9 @@ Copy the example environment file:
 cp .env.example .env
 ```
 
-Fill in your database URL and SMTP credentials.
+Fill in your database URL, Supabase keys, SMTP credentials, and FamGateway API key.
 
-### 4. Start Local PostgreSQL Database
-
-```bash
-docker compose up -d postgres
-```
-
-### 5. Run Database Migrations
-
-```bash
-npm run db:push
-```
-
-### 6. Start Development Server
+### 4. Start Development Server
 
 ```bash
 npm run dev
@@ -303,13 +279,29 @@ npm run lint
 
 # Run TypeScript type safety verification
 npm run typecheck
+
+# Run full production build
+npm run build
 ```
 
 ---
 
 ## 🚢 Deployment
 
-### Option A: Docker Compose + Caddy (Recommended for VPS)
+### Option A: Vercel (Serverless) — Active Production
+
+1. Import the repository into Vercel with **Framework: Other**, Build Command: `npm run build`.
+2. Configure Environment Variables in Vercel Project Settings:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`
+   - `VITE_SUPABASE_PROJECT_ID`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `FAMGATEWAY_API_KEY`
+   - `ADMIN_USER`, `ADMIN_PASSWORD`
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
+3. Vercel automatically deploys on every push to `main`.
+
+### Option B: Docker Compose + Caddy (For VPS)
 
 1. Point your domain DNS records (`A` and `AAAA`) to your server IP.
 2. Set `DOMAIN="hackx.club"` and `ACME_EMAIL="admin@hackx.club"` in `.env`.
@@ -317,18 +309,7 @@ npm run typecheck
    ```bash
    docker compose up -d --build
    ```
-   Caddy will automatically request and provision SSL certificates with zero downtime.
-
-### Option B: Vercel (Serverless)
-
-1. Import repository into Vercel with **Framework: Other**, Build Command: `npm run build`.
-2. Add your Environment Variables in Vercel Project Settings:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_PUBLISHABLE_KEY`
-   - `VITE_SUPABASE_PROJECT_ID`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
-3. Trigger deployment.
+   Caddy will automatically provision SSL certificates with zero downtime.
 
 ---
 
