@@ -82,6 +82,16 @@ export const pillars = [
   { title: "Builders' network", body: "People who build alongside each other between events." },
 ];
 
+// Sponsors shown in the marquee on the home and HackX 1.0 pages.
+// logo is the key SponsorMarquee uses to find the image in src/assets.
+export const sponsors = [
+  {
+    name: "Professional Study Point",
+    tagline: "Making education simple and clear",
+    logo: "psp",
+  },
+];
+
 export const hackx1 = {
   slug: "hackx-1-0",
   name: "HackX 1.0",

@@ -3,6 +3,8 @@ import { useState, type ReactNode } from "react";
 import { whatsappUrl, site } from "@/config/site";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { DecodeText } from "@/components/DecodeText";
+import { sponsors } from "@/content/site-content";
+import sponsorPsp from "@/assets/sponsor-psp.webp";
 
 export function Logo() {
   return (
@@ -234,16 +236,44 @@ export function CtaBanner({ title, body }: { title: string; body?: string }) {
   );
 }
 
+// Sponsor logos live in src/assets; the key comes from sponsors in site-content.ts.
+const sponsorLogos: Record<string, string> = {
+  psp: sponsorPsp,
+};
+
 export function SponsorMarquee() {
-  const slots = Array.from({ length: 8 }, (_, i) => i);
+  const tbaSlots = Array.from({ length: 6 }, (_, i) => i);
+  const items = [
+    ...sponsors.map((s) => ({
+      key: s.name,
+      name: s.name,
+      src: sponsorLogos[s.logo],
+    })),
+    ...tbaSlots.map((i) => ({ key: `tba-${i}`, name: "", src: undefined as string | undefined })),
+  ];
   return (
-    <div className="marquee" aria-label="Sponsor slots, to be announced">
+    <div className="marquee" aria-label="Sponsors">
       <div className="marquee-track">
-        {[...slots, ...slots].map((i, k) => (
-          <SpotlightCard key={k} className="sponsor-slot" aria-hidden={k >= slots.length}>
-            Sponsor [TBA]
-          </SpotlightCard>
-        ))}
+        {[...items, ...items].map((item, k) => {
+          const repeated = k >= items.length;
+          return item.src ? (
+            <SpotlightCard
+              key={`${item.key}-${k}`}
+              className="sponsor-slot sponsor-logo"
+              aria-hidden={repeated}
+            >
+              <img src={item.src} alt={repeated ? "" : item.name} className="sponsor-logo-img" />
+            </SpotlightCard>
+          ) : (
+            <SpotlightCard
+              key={`${item.key}-${k}`}
+              className="sponsor-slot"
+              aria-hidden={repeated}
+            >
+              Sponsor [TBA]
+            </SpotlightCard>
+          );
+        })}
       </div>
     </div>
   );
