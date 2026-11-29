@@ -119,9 +119,9 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
                 payment_status: "confirmed",
                 transaction_id: utr,
               })
-              .eq("transaction_id", orderId);
-          } catch {
-            // Supabase is optional
+              .or(`ticket_code.eq.${orderId},transaction_id.eq.${orderId}`);
+          } catch (supaErr) {
+            console.warn("[FamGateway Webhook] Supabase reconciliation error:", supaErr);
           }
         }
 

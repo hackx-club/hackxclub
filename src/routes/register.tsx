@@ -188,7 +188,7 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
     // 2. Dual-write or fallback to Supabase if configured
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      const { error } = await supabase.from("registrations").insert({
+      const fullRecord = {
         name: data.name,
         college: data.college,
         phone: data.phone,
@@ -202,11 +202,42 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
         transaction_id: data.transaction_id,
         payment_screenshot: data.payment_screenshot,
         payment_status: "pending_verification",
-      });
+      };
+      const { error } = await supabase.from("registrations").insert(fullRecord);
       if (!error) {
         saved = true;
       } else {
-        reasons.push(`Supabase: ${error.message}`);
+        // If Supabase rejected because of missing schema columns (e.g., amount or payment fields),
+        // fallback to inserting the core registration fields so the submission is never lost.
+        const isColumnMismatch =
+          error.message?.includes("column") ||
+          error.message?.includes("schema cache") ||
+          error.code === "PGRST204" ||
+          error.code === "42703";
+
+        if (isColumnMismatch) {
+          console.warn(
+            "[Register] Supabase schema cache missing payment columns, retrying with core fields:",
+            error.message,
+          );
+          const coreRecord = {
+            name: data.name,
+            college: data.college,
+            phone: data.phone,
+            email: data.email,
+            team_size: data.team_size,
+            track: data.track || "",
+            event_slug: data.event_slug,
+          };
+          const { error: coreError } = await supabase.from("registrations").insert(coreRecord);
+          if (!coreError) {
+            saved = true;
+          } else {
+            reasons.push(`Supabase: ${coreError.message}`);
+          }
+        } else {
+          reasons.push(`Supabase: ${error.message}`);
+        }
       }
     } catch (err: unknown) {
       reasons.push(err instanceof Error ? `Supabase: ${err.message}` : "Supabase insert failed");
@@ -407,9 +438,6 @@ function RegisterPage() {
       .then((order) => {
         if (order.ok) {
           setGatewayOrder(order);
-          if (!transactionId) {
-            setTransactionId(order.orderId);
-          }
         }
       })
       .catch((err) => {

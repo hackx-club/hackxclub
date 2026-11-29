@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Card, PageHeader, Section } from "@/components/layout/SiteChrome";
-import { whatsappUrl, PHONE_DISPLAY } from "@/config/site";
+import { whatsappUrl, PHONE, PHONE_DISPLAY } from "@/config/site";
 import { socials } from "@/content/site-content";
 import { pageHead } from "@/lib/seo";
 import { SpotlightCard } from "@/components/SpotlightCard";
@@ -92,7 +92,7 @@ function ContactPage() {
   };
   const channels = [
     ["WhatsApp", PHONE_DISPLAY, whatsappUrl("Hi HackX")],
-    ["Phone", PHONE_DISPLAY, "tel:+919715803110"],
+    ["Phone", PHONE_DISPLAY, `tel:+${PHONE}`],
     ["Email", socials.email, `mailto:${socials.email}`],
     ["Instagram", socials.instagram, `https://www.instagram.com/${socials.instagram}/`],
     ["LinkedIn", socials.linkedin, null],

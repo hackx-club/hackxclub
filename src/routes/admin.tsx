@@ -32,7 +32,9 @@ export interface ContactMessage {
 export const fetchAdminDataServerFn = createServerFn({ method: "POST" })
   .validator((d: { user: string; pass: string }) => d)
   .handler(async ({ data }) => {
-    if (data.user !== "hackxclub" || data.pass !== "hackxclub123") {
+    const expectedUser = (process.env["ADMIN_USER"] || "hackxclub").trim();
+    const expectedPass = (process.env["ADMIN_PASSWORD"] || "hackxclub123").trim();
+    if (data.user.trim() !== expectedUser || data.pass.trim() !== expectedPass) {
       return { ok: false, authed: false, error: "Invalid username or password" };
     }
 

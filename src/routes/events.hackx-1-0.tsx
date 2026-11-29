@@ -6,7 +6,7 @@ import {
   Section,
   SponsorMarquee,
 } from "@/components/layout/SiteChrome";
-import { hackx1 as e } from "@/content/site-content";
+import { hackx1 as e, TICKET_PRICE_PER_PARTICIPANT_INR } from "@/content/site-content";
 import { TracksSection } from "@/components/TracksSection";
 import { site } from "@/config/site";
 import { pageHead } from "@/lib/seo";
@@ -50,7 +50,7 @@ export const Route = createFileRoute("/events/hackx-1-0")({
             offers: {
               "@type": "Offer",
               url: `${site.url}/register`,
-              price: "0",
+              price: String(TICKET_PRICE_PER_PARTICIPANT_INR),
               priceCurrency: "INR",
               availability: "https://schema.org/InStock",
               validFrom: "2026-01-01T00:00:00+05:30",
