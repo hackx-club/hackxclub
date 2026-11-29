@@ -69,6 +69,13 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
         const status = String(payload.status || "").toLowerCase();
         const utr = String(payload.utr || orderId);
 
+        if (!orderId) {
+          return new Response(JSON.stringify({ error: "Missing order_id in webhook payload" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+
         console.info(
           `[FamGateway Webhook] Received verified notification for order: ${orderId}, status: ${status}`,
         );
@@ -95,8 +102,7 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
                 SET payment_status = 'confirmed',
                     transaction_id = COALESCE(${utr}, transaction_id)
                 WHERE transaction_id = ${orderId} 
-                   OR ticket_code = ${orderId}
-                   OR transaction_id LIKE ${"%" + orderId + "%"};
+                   OR ticket_code = ${orderId};
               `;
               await sql.end();
             } catch (dbErr) {

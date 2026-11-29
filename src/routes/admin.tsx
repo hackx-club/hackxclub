@@ -57,6 +57,17 @@ export const fetchAdminDataServerFn = createServerFn({ method: "POST" })
           ssl: isLocal ? false : "require",
         });
         try {
+          // Ensure schema columns exist
+          await sql`
+            ALTER TABLE public.registrations
+              ADD COLUMN IF NOT EXISTS ticket_code text,
+              ADD COLUMN IF NOT EXISTS team_members text,
+              ADD COLUMN IF NOT EXISTS amount integer NOT NULL DEFAULT 499,
+              ADD COLUMN IF NOT EXISTS transaction_id text,
+              ADD COLUMN IF NOT EXISTS payment_screenshot text,
+              ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'pending_verification';
+          `.catch(() => {});
+
           const regRows = await sql`
             SELECT id, name, college, phone, email, team_size, track, event_slug, 
                    COALESCE(ticket_code, '') as ticket_code,
@@ -651,7 +662,10 @@ function AdminPage() {
                           ₹{r.amount ?? r.team_size * 499}
                         </div>
                         {r.transaction_id && (
-                          <div className="font-mono text-[10px] text-muted-foreground truncate max-w-[120px]" title={r.transaction_id}>
+                          <div
+                            className="font-mono text-[10px] text-muted-foreground truncate max-w-[120px]"
+                            title={r.transaction_id}
+                          >
                             Txn: {r.transaction_id}
                           </div>
                         )}

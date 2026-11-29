@@ -30,8 +30,7 @@ export interface FamGatewayWebhookPayload {
 
 export function getFamGatewayApiKey(): string {
   return (
-    process.env["FAMGATEWAY_API_KEY"] ||
-    "fam_17c2c9b17dadc3a1fe04b9aa9fc50e12820b6cd2"
+    process.env["FAMGATEWAY_API_KEY"] || "fam_17c2c9b17dadc3a1fe04b9aa9fc50e12820b6cd2"
   ).trim();
 }
 
@@ -54,12 +53,12 @@ export function verifyFamGatewayWebhookSignature(
   }
 
   try {
-    const expectedSignature = crypto
-      .createHmac("sha256", apiKey)
-      .update(rawBody)
-      .digest("hex");
+    const expectedSignature = crypto.createHmac("sha256", apiKey).update(rawBody).digest("hex");
 
-    const cleanSignature = signature.trim().toLowerCase();
+    const cleanSignature = signature
+      .trim()
+      .replace(/^sha256=/i, "")
+      .toLowerCase();
     const cleanExpected = expectedSignature.toLowerCase();
 
     // Constant-time comparison

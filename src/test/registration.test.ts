@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  registrationSchema,
-  generateTicketCode,
-} from "@/routes/register";
+import { registrationSchema, generateTicketCode } from "@/routes/register";
 import { calculateTicketPrice } from "@/content/site-content";
 
 const ok = {
@@ -15,7 +12,8 @@ const ok = {
   event_slug: "hackx-1-0",
   team_members: ["Bob"],
   transaction_id: "TEST-TXN-499X",
-  payment_screenshot: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  payment_screenshot:
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
 };
 
 describe("registration form & ticket pricing", () => {

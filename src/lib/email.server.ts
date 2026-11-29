@@ -67,9 +67,7 @@ export async function sendRegistrationConfirmationEmail(params: RegistrationEmai
   const ticketCode = params.ticketCode ? escapeHtml(params.ticketCode) : null;
   const transactionId = params.transactionId ? escapeHtml(params.transactionId) : null;
   const amount = params.amount ?? params.teamSize * 499;
-  const teamMembers = (params.teamMembers || [])
-    .filter(Boolean)
-    .map((m) => escapeHtml(m));
+  const teamMembers = (params.teamMembers || []).filter(Boolean).map((m) => escapeHtml(m));
 
   const htmlContent = `
 <!DOCTYPE html>

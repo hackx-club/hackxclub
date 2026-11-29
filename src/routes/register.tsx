@@ -39,15 +39,8 @@ export const registrationSchema = z.object({
   track: z.string().max(60).optional().default(""),
   team_members: z.array(z.string().trim()).optional().default([]),
   ticket_code: z.string().optional(),
-  transaction_id: z
-    .string()
-    .trim()
-    .min(3, "Enter your payment transaction or UTR ID")
-    .max(100),
-  payment_screenshot: z
-    .string()
-    .trim()
-    .min(10, "Please upload your payment screenshot"),
+  transaction_id: z.string().trim().min(3, "Enter your payment transaction or UTR ID").max(100),
+  payment_screenshot: z.string().trim().min(10, "Please upload your payment screenshot"),
 });
 
 export type RegistrationData = z.infer<typeof registrationSchema>;
@@ -79,12 +72,7 @@ export function generateTicketCode(): string {
 
 export const initiateFamGatewayOrderServerFn = createServerFn({ method: "POST" })
   .validator(
-    (d: {
-      amount: number;
-      customerName: string;
-      customerPhone: string;
-      ticketCode: string;
-    }) => d,
+    (d: { amount: number; customerName: string; customerPhone: string; ticketCode: string }) => d,
   )
   .handler(async ({ data }) => {
     try {
@@ -668,8 +656,8 @@ function RegisterPage() {
                   </p>
                 ) : (
                   <p>
-                    Your ticket registration has been recorded successfully. Please save or screenshot
-                    this ticket for your check-in records.
+                    Your ticket registration has been recorded successfully. Please save or
+                    screenshot this ticket for your check-in records.
                   </p>
                 )}
                 <p className="mt-1">
@@ -713,11 +701,15 @@ function RegisterPage() {
           <div className="mx-auto max-w-xl">
             {/* Step Progress Bar */}
             <div className="mb-6 flex items-center justify-between text-xs text-muted-foreground">
-              <span className={`font-semibold ${step === "details" ? "text-primary" : "text-foreground"}`}>
+              <span
+                className={`font-semibold ${step === "details" ? "text-primary" : "text-foreground"}`}
+              >
                 1. Team Details
               </span>
               <span className="h-px flex-1 bg-border/60 mx-4" />
-              <span className={`font-semibold ${step === "checkout" ? "text-primary" : "text-muted-foreground"}`}>
+              <span
+                className={`font-semibold ${step === "checkout" ? "text-primary" : "text-muted-foreground"}`}
+              >
                 2. FamGateway UPI Checkout
               </span>
             </div>
@@ -759,7 +751,9 @@ function RegisterPage() {
                       className={field}
                       maxLength={100}
                     />
-                    {errors["name"] && <span className="text-xs text-destructive">{errors["name"]}</span>}
+                    {errors["name"] && (
+                      <span className="text-xs text-destructive">{errors["name"]}</span>
+                    )}
                   </label>
 
                   <label className="grid gap-1.5 text-sm font-medium">
@@ -864,9 +858,7 @@ function RegisterPage() {
                             maxLength={100}
                           />
                           {errors[`member_${i + 2}`] && (
-                            <span className="text-destructive">
-                              {errors[`member_${i + 2}`]}
-                            </span>
+                            <span className="text-destructive">{errors[`member_${i + 2}`]}</span>
                           )}
                         </label>
                       ))}
@@ -917,9 +909,7 @@ function RegisterPage() {
                       <span className="text-xs font-medium text-muted-foreground uppercase">
                         Ticket Checkout Summary
                       </span>
-                      <h3 className="font-bold text-foreground text-lg">
-                        HackX 1.0 Registration
-                      </h3>
+                      <h3 className="font-bold text-foreground text-lg">HackX 1.0 Registration</h3>
                     </div>
                     <div className="text-right">
                       <span className="text-xs text-muted-foreground">Total Payable</span>
@@ -935,14 +925,18 @@ function RegisterPage() {
                     <div className="flex justify-between">
                       <span>Team Size:</span>
                       <span className="font-medium text-foreground">
-                        {teamSize} Member{teamSize > 1 ? "s" : ""} (₹{TICKET_PRICE_PER_PARTICIPANT_INR} each)
+                        {teamSize} Member{teamSize > 1 ? "s" : ""} (₹
+                        {TICKET_PRICE_PER_PARTICIPANT_INR} each)
                       </span>
                     </div>
                     {teamSize > 1 && (
                       <div className="flex justify-between">
                         <span>Members:</span>
                         <span className="font-medium text-foreground">
-                          {teamMembers.slice(0, teamSize - 1).filter(Boolean).join(", ")}
+                          {teamMembers
+                            .slice(0, teamSize - 1)
+                            .filter(Boolean)
+                            .join(", ")}
                         </span>
                       </div>
                     )}
@@ -1153,7 +1147,9 @@ function RegisterPage() {
                     disabled={status === "saving"}
                     className="btn-silver flex-1 justify-center py-3.5 text-sm font-semibold cursor-pointer"
                   >
-                    {status === "saving" ? "Verifying & Generating Ticket…" : "Confirm Payment & Get Ticket"}
+                    {status === "saving"
+                      ? "Verifying & Generating Ticket…"
+                      : "Confirm Payment & Get Ticket"}
                   </button>
                 </div>
               </form>

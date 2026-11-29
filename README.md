@@ -41,7 +41,7 @@
 
 ## 🎯 Overview
 
-**HackX** is a student-led developer organization and builder community built to bridge the gap between creative campus ideas and real-world technology startups. 
+**HackX** is a student-led developer organization and builder community built to bridge the gap between creative campus ideas and real-world technology startups.
 
 This repository contains the complete production-grade source code for **[hackx.club](https://hackx.club)**, engineered with **TanStack Start (SSR)**, **React 19**, **Drizzle ORM**, **PostgreSQL**, **Supabase fallback**, **Caddy Reverse Proxy with WAF**, and automated transactional emails.
 
@@ -49,16 +49,17 @@ This repository contains the complete production-grade source code for **[hackx.
 
 ## ⚡ Event Highlights (HackX 1.0)
 
-| Attribute | Details |
-| :--- | :--- |
-| **Date** | December 28, 2026 |
-| **Format** | 12-Hour Rapid Product Sprint |
-| **Prize Pool** | ₹20,000+ in cash prizes, sponsor bounties, and cloud credits |
-| **Food & Refreshments** | Fully provided for all participants |
-| **Location** | Coimbatore, Tamil Nadu, India *(Venue to be announced)* |
-| **Team Size** | 1 to 4 Members |
+| Attribute               | Details                                                      |
+| :---------------------- | :----------------------------------------------------------- |
+| **Date**                | December 28, 2026                                            |
+| **Format**              | 12-Hour Rapid Product Sprint                                 |
+| **Prize Pool**          | ₹20,000+ in cash prizes, sponsor bounties, and cloud credits |
+| **Food & Refreshments** | Fully provided for all participants                          |
+| **Location**            | Coimbatore, Tamil Nadu, India _(Venue to be announced)_      |
+| **Team Size**           | 1 to 4 Members                                               |
 
 ### 🛠️ Hackathon Innovation Tracks
+
 1. **AI & Automation:** Agentic workflows, autonomous systems, LLMs, computer vision, and cognitive automation.
 2. **Industry & Supply Chain (Industry 5.0):** Smart logistics, human-machine collaboration, IoT, and supply resilience.
 3. **Climate & Agritech:** Sustainable energy, precision agriculture, carbon tracking, and resource conservation.
@@ -72,55 +73,58 @@ This repository contains the complete production-grade source code for **[hackx.
 flowchart TD
     Client["🌐 Web Browser / Mobile Visitor"] -->|HTTPS / HTTP/3| Caddy["🛡️ Caddy Reverse Proxy (Auto-SSL & WAF)"]
     Caddy -->|Internal Port 3000| App["⚡ TanStack Start / Nitro SSR Node Server"]
-    
+
     subgraph Isolated Backend Mesh [Docker Layer Firewall]
         App -->|Direct SQL Connection (Port 5432)| Postgres[("🐘 PostgreSQL 16 (SSD Volume)")]
         App -.->|Dual-write / HTTPS Fallback| Supabase[("☁️ Supabase Cloud DB & Auth")]
         App -->|Authenticated SMTP :465| Gmail["✉️ Gmail SMTP (clubhackx@gmail.com)"]
     end
-    
+
     Gmail -->|Confirmation Email| Participant["📬 Participant Inbox"]
 ```
 
 ### Technology Matrix
-* **Frontend Framework:** React 19 + TanStack Start (Server-Side Rendering & Streaming RPCs).
-* **Styling & Motion:** Tailwind CSS v4, Three.js 3D solid metallic canvas animation, accessible CSS sticky card stacking.
-* **Database & ORM:** PostgreSQL 16 Alpine, Drizzle ORM, Drizzle Kit migrations, dual-mode fallback to Supabase.
-* **Serverless / Runtime:** Nitro node-server with Vercel serverless adapter support.
-* **Security & Ingress:** Caddy 2 Alpine with Web Application Firewall (WAF) and automated Let's Encrypt TLS.
-* **Email Engine:** Nodemailer with secure SSL Gmail SMTP (`clubhackx@gmail.com`).
-* **Validation & Testing:** Zod runtime validation, ESLint 9, TypeScript 5.8 (Strict mode), Vitest test suite.
+
+- **Frontend Framework:** React 19 + TanStack Start (Server-Side Rendering & Streaming RPCs).
+- **Styling & Motion:** Tailwind CSS v4, Three.js 3D solid metallic canvas animation, accessible CSS sticky card stacking.
+- **Database & ORM:** PostgreSQL 16 Alpine, Drizzle ORM, Drizzle Kit migrations, dual-mode fallback to Supabase.
+- **Serverless / Runtime:** Nitro node-server with Vercel serverless adapter support.
+- **Security & Ingress:** Caddy 2 Alpine with Web Application Firewall (WAF) and automated Let's Encrypt TLS.
+- **Email Engine:** Nodemailer with secure SSL Gmail SMTP (`clubhackx@gmail.com`).
+- **Validation & Testing:** Zod runtime validation, ESLint 9, TypeScript 5.8 (Strict mode), Vitest test suite.
 
 ---
 
 ## 🚀 Key Features
 
-* **Server-Side Rendered (SSR):** Instant first contentful paint (FCP) and optimal SEO indexing with server-rendered routes and dynamic metadata.
-* **Automated Confirmation Emails:** New participant registrations trigger instantaneous, branded HTML confirmation emails with event schedule and WhatsApp community invitations.
-* **Dual-Mode Database Architecture:** Primary writes target a high-performance local PostgreSQL instance, with transparent dual-write or fallback to Supabase over HTTPS.
-* **Protected `/admin` Dashboard:** Hidden portal with credential authentication, metric cards (total registrations, teams, contact inquiries), real-time CSV data exports, and search filtering.
-* **Three.js Chrome 3D Artwork:** Lightweight interactive 3D metallic logo with fallback semantic styling and reduced-motion accessibility.
-* **Accessible Component Architecture:** Fully WCAG 2.1 compliant with high-contrast text tokens, semantic landmarks, and keyboard navigability.
+- **Server-Side Rendered (SSR):** Instant first contentful paint (FCP) and optimal SEO indexing with server-rendered routes and dynamic metadata.
+- **Automated Confirmation Emails:** New participant registrations trigger instantaneous, branded HTML confirmation emails with event schedule and WhatsApp community invitations.
+- **Dual-Mode Database Architecture:** Primary writes target a high-performance local PostgreSQL instance, with transparent dual-write or fallback to Supabase over HTTPS.
+- **Protected `/admin` Dashboard:** Hidden portal with credential authentication, metric cards (total registrations, teams, contact inquiries), real-time CSV data exports, and search filtering.
+- **Three.js Chrome 3D Artwork:** Lightweight interactive 3D metallic logo with fallback semantic styling and reduced-motion accessibility.
+- **Accessible Component Architecture:** Fully WCAG 2.1 compliant with high-contrast text tokens, semantic landmarks, and keyboard navigability.
 
 ---
 
 ## 🛡️ Security & Firewalls
 
 ### 1. Application Firewall (WAF) in Caddy
-* **Payload Size Limits:** Enforces a maximum request body of `10MB` to eliminate memory exhaustion and denial-of-service (DoS) attempts.
-* **Exploit & Dotfile Filtering:** Rejects HTTP requests scanning for sensitive directories (`/.env`, `/.git`, `/.docker`, `docker-compose.yml`, `/wp-admin`, `/phpmyadmin`, `.php`, `.asp`).
-* **Scanner Bot Blocker:** Automatically drops traffic from automated vulnerability tools (`sqlmap`, `nikto`, `wpscan`, `dirbuster`, `nmap`).
-* **Hardened Security Headers:**
-  * `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
-  * `X-Content-Type-Options: nosniff`
-  * `X-Frame-Options: DENY`
-  * `Referrer-Policy: strict-origin-when-cross-origin`
-  * `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+
+- **Payload Size Limits:** Enforces a maximum request body of `10MB` to eliminate memory exhaustion and denial-of-service (DoS) attempts.
+- **Exploit & Dotfile Filtering:** Rejects HTTP requests scanning for sensitive directories (`/.env`, `/.git`, `/.docker`, `docker-compose.yml`, `/wp-admin`, `/phpmyadmin`, `.php`, `.asp`).
+- **Scanner Bot Blocker:** Automatically drops traffic from automated vulnerability tools (`sqlmap`, `nikto`, `wpscan`, `dirbuster`, `nmap`).
+- **Hardened Security Headers:**
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
 
 ### 2. Docker Layer Network Firewall
-* Segmented into two isolated Docker networks:
-  * `frontend_net`: Interconnects `caddy` and `app`.
-  * `backend_net` (`internal: true`): Restricts `postgres` database communication strictly to `app`. `caddy` cannot reach the database container.
+
+- Segmented into two isolated Docker networks:
+  - `frontend_net`: Interconnects `caddy` and `app`.
+  - `backend_net` (`internal: true`): Restricts `postgres` database communication strictly to `app`. `caddy` cannot reach the database container.
 
 ---
 
@@ -129,27 +133,30 @@ flowchart TD
 HackX 1.0 tickets are priced on a per-participant tier and automatically calculated by team size during checkout.
 
 ### 💰 Pricing Formula
+
 $$\text{Total Amount} = \text{Team Size} \times ₹499\text{ INR}$$
 
-| Team Size | Description | Total Payable |
-| :--- | :--- | :--- |
-| **1 Person** | Solo Participant | **₹499** |
-| **2 People** | Duo Team | **₹998** |
-| **3 People** | Trio Team | **₹1,497** |
-| **4 People** | Quad Team (Max) | **₹1,996** |
+| Team Size    | Description      | Total Payable |
+| :----------- | :--------------- | :------------ |
+| **1 Person** | Solo Participant | **₹499**      |
+| **2 People** | Duo Team         | **₹998**      |
+| **3 People** | Trio Team        | **₹1,497**    |
+| **4 People** | Quad Team (Max)  | **₹1,996**    |
 
 ### 🛠️ Checkout UX Flow
+
 1. **Participant & Team Details:** Captures lead builder info and dynamic member input fields (Member 2, 3, 4) depending on the selected team size.
 2. **UPI Payment & Verification:** Displays dynamic payable amount, club UPI ID (`clubhackx@gmail.com`), and mobile deep links. Requires:
-   - **Transaction ID / UTR Number** *(Required)*
-   - **Payment Screenshot Upload** *(Required, PNG/JPG/WEBP under 5MB)*
+   - **Transaction ID / UTR Number** _(Required)_
+   - **Payment Screenshot Upload** _(Required, PNG/JPG/WEBP under 5MB)_
 3. **Confirmed Digital Ticket Pass:** Upon submission, an identifiable ticket with a unique code (e.g. `HX-9X4B2A`), list of team members, amount paid, and verification status is generated and can be saved or printed.
 
 ### 🧪 Local Testing Credentials
+
 To test the checkout and ticket generation without completing an actual UPI transaction, use the following test ID:
 
-* **Test Transaction ID:** `TEST-TXN-499X`
-* **Test Payment Screenshot:** Select any local sample image file (PNG, JPG, or WEBP).
+- **Test Transaction ID:** `TEST-TXN-499X`
+- **Test Payment Screenshot:** Select any local sample image file (PNG, JPG, or WEBP).
 
 ---
 
@@ -158,24 +165,27 @@ To test the checkout and ticket generation without completing an actual UPI tran
 The platform includes full native integration with **[FamGateway](https://famgateway.in)** for automated UPI order generation and instant payment reconciliation.
 
 ### 1. Gateway Architecture
-* **Dynamic QR & Intent Links:** When a registrant clicks *"Proceed to Checkout"*, the server generates an order with FamGateway, returning a dynamic UPI QR code (`qr_url`) and 1-tap mobile intent URL (`upi://pay?...`).
-* **Live Status Polling:** Registrants can click *"Check Live Payment Status"* on the checkout page to query FamGateway directly.
-* **Non-Custodial:** Funds settle peer-to-peer into the club's linked FamPay/UPI account with zero platform fees.
+
+- **Dynamic QR & Intent Links:** When a registrant clicks _"Proceed to Checkout"_, the server generates an order with FamGateway, returning a dynamic UPI QR code (`qr_url`) and 1-tap mobile intent URL (`upi://pay?...`).
+- **Live Status Polling:** Registrants can click _"Check Live Payment Status"_ on the checkout page to query FamGateway directly.
+- **Non-Custodial:** Funds settle peer-to-peer into the club's linked FamPay/UPI account with zero platform fees.
 
 ### 2. Webhook Endpoint & Cryptographic Security
-* **Endpoint URL:** `https://hackx.club/api/webhooks/famgateway` *(or your deployment URL)*
-* **Signature Header:** `X-FamGateway-Signature`
-* **Verification Algorithm:** HMAC-SHA256 computed over raw bytes using `FAMGATEWAY_API_KEY` as the secret key, verified via constant-time comparison (`crypto.timingSafeEqual`) to eliminate timing attack vectors.
-* **Auto-Reconciliation:** When a verified `payment.success` event arrives, the database updates the registration state to `confirmed`, locks in the UTR, and dispatches the attendee's digital ticket confirmation email.
+
+- **Endpoint URL:** `https://hackx.club/api/webhooks/famgateway` _(or your deployment URL)_
+- **Signature Header:** `X-FamGateway-Signature`
+- **Verification Algorithm:** HMAC-SHA256 computed over raw bytes using `FAMGATEWAY_API_KEY` as the secret key, verified via constant-time comparison (`crypto.timingSafeEqual`) to eliminate timing attack vectors.
+- **Auto-Reconciliation:** When a verified `payment.success` event arrives, the database updates the registration state to `confirmed`, locks in the UTR, and dispatches the attendee's digital ticket confirmation email.
 
 ### 3. Setting Up the Webhook in FamGateway Dashboard
+
 1. Log in to your **[FamGateway Dashboard](https://famgateway.in)**.
 2. Navigate to **Webhook Settings** / **API Configuration**.
 3. Set your Webhook URL to:
    ```text
    https://hackx.club/api/webhooks/famgateway
    ```
-   *(For local testing with ngrok: `https://<your-ngrok-subdomain>.ngrok-free.app/api/webhooks/famgateway`)*
+   _(For local testing with ngrok: `https://<your-ngrok-subdomain>.ngrok-free.app/api/webhooks/famgateway`)_
 4. Ensure your `FAMGATEWAY_API_KEY` matches the key configured in `.env`.
 
 ---
@@ -185,6 +195,7 @@ The platform includes full native integration with **[FamGateway](https://famgat
 Every completed registration triggers an automated, branded HTML confirmation email via SMTP.
 
 ### Email Configuration (`.env`)
+
 ```env
 SMTP_HOST="smtp.gmail.com"
 SMTP_PORT="465"
@@ -230,41 +241,51 @@ hackxclub/
 ## 💻 Getting Started
 
 ### Prerequisites
-* **Node.js 22+** or **Bun**
-* **Docker & Docker Compose** (for local PostgreSQL container)
+
+- **Node.js 22+** or **Bun**
+- **Docker & Docker Compose** (for local PostgreSQL container)
 
 ### 1. Clone the Repository
+
 ```bash
 git clone https://github.com/hackx-club/hackxclub.git
 cd hackxclub
 ```
 
 ### 2. Install Dependencies
+
 ```bash
 npm install
 ```
 
 ### 3. Configure Environment
+
 Copy the example environment file:
+
 ```bash
 cp .env.example .env
 ```
+
 Fill in your database URL and SMTP credentials.
 
 ### 4. Start Local PostgreSQL Database
+
 ```bash
 docker compose up -d postgres
 ```
 
 ### 5. Run Database Migrations
+
 ```bash
 npm run db:push
 ```
 
 ### 6. Start Development Server
+
 ```bash
 npm run dev
 ```
+
 Open **[http://localhost:3000](http://localhost:3000)** in your browser.
 
 ---
@@ -289,6 +310,7 @@ npm run typecheck
 ## 🚢 Deployment
 
 ### Option A: Docker Compose + Caddy (Recommended for VPS)
+
 1. Point your domain DNS records (`A` and `AAAA`) to your server IP.
 2. Set `DOMAIN="hackx.club"` and `ACME_EMAIL="admin@hackx.club"` in `.env`.
 3. Start the entire mesh:
@@ -298,13 +320,14 @@ npm run typecheck
    Caddy will automatically request and provision SSL certificates with zero downtime.
 
 ### Option B: Vercel (Serverless)
+
 1. Import repository into Vercel with **Framework: Other**, Build Command: `npm run build`.
 2. Add your Environment Variables in Vercel Project Settings:
-   * `VITE_SUPABASE_URL`
-   * `VITE_SUPABASE_PUBLISHABLE_KEY`
-   * `VITE_SUPABASE_PROJECT_ID`
-   * `SUPABASE_SERVICE_ROLE_KEY`
-   * `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`
+   - `VITE_SUPABASE_PROJECT_ID`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
 3. Trigger deployment.
 
 ---
@@ -312,10 +335,11 @@ npm run typecheck
 ## 🔍 SEO & Schema.org JSON-LD
 
 Every page automatically generates rich semantic metadata defined in `src/lib/seo.ts`:
-* **Schema.org `Event` Markup:** Injects structured data for date, attendance mode, location, and prize pool for Google Event Search.
-* **Schema.org `FAQPage` Markup:** Displays interactive collapsible FAQ cards directly in Google Search SERPs.
-* **BreadcrumbList:** Provides structured navigational hierarchy for indexation.
-* **Open Graph & Twitter Cards:** Previews rich cards on WhatsApp, LinkedIn, and Twitter/X.
+
+- **Schema.org `Event` Markup:** Injects structured data for date, attendance mode, location, and prize pool for Google Event Search.
+- **Schema.org `FAQPage` Markup:** Displays interactive collapsible FAQ cards directly in Google Search SERPs.
+- **BreadcrumbList:** Provides structured navigational hierarchy for indexation.
+- **Open Graph & Twitter Cards:** Previews rich cards on WhatsApp, LinkedIn, and Twitter/X.
 
 ---
 
