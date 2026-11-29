@@ -40,37 +40,55 @@ export type Database = {
       }
       registrations: {
         Row: {
+          amount: number
           college: string
           created_at: string
           email: string
           event_slug: string
           id: string
           name: string
+          payment_screenshot: string | null
+          payment_status: string
           phone: string
+          team_members: string | null
           team_size: number
+          ticket_code: string | null
           track: string
+          transaction_id: string | null
         }
         Insert: {
+          amount?: number
           college: string
           created_at?: string
           email: string
           event_slug?: string
           id?: string
           name: string
+          payment_screenshot?: string | null
+          payment_status?: string
           phone: string
+          team_members?: string | null
           team_size: number
+          ticket_code?: string | null
           track: string
+          transaction_id?: string | null
         }
         Update: {
+          amount?: number
           college?: string
           created_at?: string
           email?: string
           event_slug?: string
           id?: string
           name?: string
+          payment_screenshot?: string | null
+          payment_status?: string
           phone?: string
+          team_members?: string | null
           team_size?: number
+          ticket_code?: string | null
           track?: string
+          transaction_id?: string | null
         }
         Relationships: []
       }

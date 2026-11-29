@@ -15,6 +15,13 @@
       "when": 1794662340398,
       "tag": "0001_tighten_public_insert_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795960179591,
+      "tag": "0002_add_payment_fields_to_registrations",
+      "breakpoints": true
     }
   ]
 }
