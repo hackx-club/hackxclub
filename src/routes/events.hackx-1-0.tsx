@@ -91,7 +91,9 @@ function EventPage() {
           <CountdownTimer targetDate={e.isoDate} />
         </div>
 
-        <h2 className="mb-6 text-2xl font-semibold tracking-tight md:text-3xl">HackX at a glance</h2>
+        <h2 className="mb-6 text-2xl font-semibold tracking-tight md:text-3xl">
+          HackX at a glance
+        </h2>
         <div className="grid gap-4 md:grid-cols-5">
           {[
             ["Date", e.date],

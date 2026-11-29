@@ -267,11 +267,7 @@ export function SponsorMarquee() {
               <img src={item.src} alt={repeated ? "" : item.name} className="sponsor-logo-img" />
             </SpotlightCard>
           ) : (
-            <SpotlightCard
-              key={`${item.key}-${k}`}
-              className="sponsor-slot"
-              aria-hidden={repeated}
-            >
+            <SpotlightCard key={`${item.key}-${k}`} className="sponsor-slot" aria-hidden={repeated}>
               Sponsor [TBA]
             </SpotlightCard>
           );
