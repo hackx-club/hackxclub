@@ -20,6 +20,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as EventsIndexRouteImport } from './routes/events.index'
 import { Route as EventsHackx10RouteImport } from './routes/events.hackx-1-0'
+import { Route as ApiWebhooksFamgatewayRouteImport } from './routes/api.webhooks.famgateway'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,6 +77,11 @@ const EventsHackx10Route = EventsHackx10RouteImport.update({
   path: '/events/hackx-1-0',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksFamgatewayRoute = ApiWebhooksFamgatewayRouteImport.update({
+  id: '/api/webhooks/famgateway',
+  path: '/api/webhooks/famgateway',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events/': typeof EventsIndexRoute
+  '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events': typeof EventsIndexRoute
+  '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events/': typeof EventsIndexRoute
+  '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/events/hackx-1-0'
     | '/events/'
+    | '/api/webhooks/famgateway'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -144,6 +154,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/events/hackx-1-0'
     | '/events'
+    | '/api/webhooks/famgateway'
   id:
     | '__root__'
     | '/'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/events/hackx-1-0'
     | '/events/'
+    | '/api/webhooks/famgateway'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -171,6 +183,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   EventsHackx10Route: typeof EventsHackx10Route
   EventsIndexRoute: typeof EventsIndexRoute
+  ApiWebhooksFamgatewayRoute: typeof ApiWebhooksFamgatewayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -252,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventsHackx10RouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/famgateway': {
+      id: '/api/webhooks/famgateway'
+      path: '/api/webhooks/famgateway'
+      fullPath: '/api/webhooks/famgateway'
+      preLoaderRoute: typeof ApiWebhooksFamgatewayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -267,6 +287,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   EventsHackx10Route: EventsHackx10Route,
   EventsIndexRoute: EventsIndexRoute,
+  ApiWebhooksFamgatewayRoute: ApiWebhooksFamgatewayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

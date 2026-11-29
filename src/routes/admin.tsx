@@ -11,6 +11,12 @@ export interface Registration {
   team_size: number;
   track: string;
   event_slug: string;
+  ticket_code?: string | null;
+  team_members?: string | null;
+  amount?: number | null;
+  transaction_id?: string | null;
+  payment_screenshot?: string | null;
+  payment_status?: string | null;
   created_at: string;
 }
 
@@ -52,7 +58,14 @@ export const fetchAdminDataServerFn = createServerFn({ method: "POST" })
         });
         try {
           const regRows = await sql`
-            SELECT id, name, college, phone, email, team_size, track, event_slug, created_at 
+            SELECT id, name, college, phone, email, team_size, track, event_slug, 
+                   COALESCE(ticket_code, '') as ticket_code,
+                   COALESCE(team_members, '') as team_members,
+                   COALESCE(amount, team_size * 499) as amount,
+                   COALESCE(transaction_id, '') as transaction_id,
+                   COALESCE(payment_screenshot, '') as payment_screenshot,
+                   COALESCE(payment_status, 'pending_verification') as payment_status,
+                   created_at 
             FROM public.registrations 
             ORDER BY created_at DESC;
           `;
@@ -273,21 +286,31 @@ function AdminPage() {
   const exportCSV = () => {
     if (!registrations.length) return;
     const headers = [
-      "Name",
+      "Ticket Code",
+      "Lead Name",
+      "Team Members",
       "College",
       "Email",
       "Phone",
       "Team Size",
+      "Amount Paid",
+      "Transaction ID",
+      "Payment Status",
       "Track",
       "Event",
       "Submitted At",
     ];
     const rows = registrations.map((r) => [
+      `"${(r.ticket_code || "").replace(/"/g, '""')}"`,
       `"${(r.name || "").replace(/"/g, '""')}"`,
+      `"${(r.team_members || "").replace(/"/g, '""')}"`,
       `"${(r.college || "").replace(/"/g, '""')}"`,
       `"${(r.email || "").replace(/"/g, '""')}"`,
       `"${(r.phone || "").replace(/"/g, '""')}"`,
       r.team_size || 1,
+      r.amount || (r.team_size || 1) * 499,
+      `"${(r.transaction_id || "").replace(/"/g, '""')}"`,
+      `"${(r.payment_status || "pending_verification").replace(/"/g, '""')}"`,
       `"${(r.track || "").replace(/"/g, '""')}"`,
       `"${(r.event_slug || "").replace(/"/g, '""')}"`,
       `"${r.created_at || ""}"`,
@@ -580,46 +603,84 @@ function AdminPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
                 <tr>
+                  <th className="px-4 py-3">Ticket ID</th>
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">College</th>
                   <th className="px-4 py-3">Contact</th>
                   <th className="px-4 py-3">Team</th>
+                  <th className="px-4 py-3">Payment</th>
                   <th className="px-4 py-3">Track</th>
-                  <th className="px-4 py-3">Event</th>
                   <th className="px-4 py-3">Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {filteredRegistrations.map((r) => (
-                  <tr key={r.id} className="hover:bg-muted/20 transition-colors">
-                    <td className="px-4 py-3 font-medium text-foreground">{r.name}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{r.college}</td>
-                    <td className="px-4 py-3 text-xs">
-                      <div>{r.email}</div>
-                      <div className="font-mono text-muted-foreground">{r.phone}</div>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className="rounded-md border border-border px-2 py-0.5 text-xs">
-                        {r.team_size} {r.team_size === 1 ? "pers" : "members"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <span className="rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">
-                        {r.track || "Not specified"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <span className="font-mono text-muted-foreground">{r.event_slug}</span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                      {new Date(r.created_at).toLocaleDateString()}{" "}
-                      {new Date(r.created_at).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </td>
-                  </tr>
-                ))}
+                {filteredRegistrations.map((r) => {
+                  let parsedMembers: string[] = [];
+                  if (r.team_members) {
+                    try {
+                      parsedMembers = JSON.parse(r.team_members);
+                    } catch {
+                      parsedMembers = [];
+                    }
+                  }
+                  return (
+                    <tr key={r.id} className="hover:bg-muted/20 transition-colors">
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-primary">
+                        {r.ticket_code || "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-foreground">{r.name}</div>
+                        {parsedMembers.length > 0 && (
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                            +{parsedMembers.join(", ")}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{r.college}</td>
+                      <td className="px-4 py-3 text-xs">
+                        <div>{r.email}</div>
+                        <div className="font-mono text-muted-foreground">{r.phone}</div>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className="rounded-md border border-border px-2 py-0.5 text-xs">
+                          {r.team_size} {r.team_size === 1 ? "pers" : "members"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <div className="font-semibold text-emerald-400">
+                          ₹{r.amount ?? r.team_size * 499}
+                        </div>
+                        {r.transaction_id && (
+                          <div className="font-mono text-[10px] text-muted-foreground truncate max-w-[120px]" title={r.transaction_id}>
+                            Txn: {r.transaction_id}
+                          </div>
+                        )}
+                        {r.payment_screenshot && (
+                          <a
+                            href={r.payment_screenshot}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[10px] text-primary hover:underline"
+                          >
+                            View Proof
+                          </a>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <span className="rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">
+                          {r.track || "Not specified"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                        {new Date(r.created_at).toLocaleDateString()}{" "}
+                        {new Date(r.created_at).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

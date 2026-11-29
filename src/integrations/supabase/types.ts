@@ -43,6 +43,12 @@ export type Database = {
           phone: string;
           team_size: number;
           track: string;
+          ticket_code: string | null;
+          team_members: string | null;
+          amount: number;
+          transaction_id: string | null;
+          payment_screenshot: string | null;
+          payment_status: string;
         };
         Insert: {
           college: string;
@@ -54,6 +60,12 @@ export type Database = {
           phone: string;
           team_size: number;
           track: string;
+          ticket_code?: string | null;
+          team_members?: string | null;
+          amount?: number;
+          transaction_id?: string | null;
+          payment_screenshot?: string | null;
+          payment_status?: string;
         };
         Update: {
           college?: string;
@@ -65,6 +77,12 @@ export type Database = {
           phone?: string;
           team_size?: number;
           track?: string;
+          ticket_code?: string | null;
+          team_members?: string | null;
+          amount?: number;
+          transaction_id?: string | null;
+          payment_screenshot?: string | null;
+          payment_status?: string;
         };
         Relationships: [];
       };

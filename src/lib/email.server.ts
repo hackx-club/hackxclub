@@ -46,6 +46,10 @@ export interface RegistrationEmailParams {
   teamSize: number;
   track?: string;
   eventSlug: string;
+  ticketCode?: string;
+  amount?: number;
+  transactionId?: string;
+  teamMembers?: string[];
 }
 
 export async function sendRegistrationConfirmationEmail(params: RegistrationEmailParams) {
@@ -60,6 +64,12 @@ export async function sendRegistrationConfirmationEmail(params: RegistrationEmai
   const name = escapeHtml(params.name);
   const college = escapeHtml(params.college);
   const track = escapeHtml(params.track || "");
+  const ticketCode = params.ticketCode ? escapeHtml(params.ticketCode) : null;
+  const transactionId = params.transactionId ? escapeHtml(params.transactionId) : null;
+  const amount = params.amount ?? params.teamSize * 499;
+  const teamMembers = (params.teamMembers || [])
+    .filter(Boolean)
+    .map((m) => escapeHtml(m));
 
   const htmlContent = `
 <!DOCTYPE html>
@@ -94,10 +104,26 @@ export async function sendRegistrationConfirmationEmail(params: RegistrationEmai
          <p>${isEvent ? `You're officially registered for <strong>${eventName}</strong>!` : "We've saved your registration with no specific event selected."}</p>
         
         <div class="card">
+          ${
+            ticketCode
+              ? `<div class="card-row" style="border-bottom: 1px dashed #2d3142; padding-bottom: 8px; margin-bottom: 8px;">
+            <span class="card-label">Ticket ID:</span>
+            <span class="card-value" style="font-family: monospace; font-size: 16px; color: #60a5fa;">${ticketCode}</span>
+          </div>`
+              : ""
+          }
           <div class="card-row">
-            <span class="card-label">Participant:</span>
+            <span class="card-label">Lead Participant:</span>
              <span class="card-value">${name}</span>
           </div>
+          ${
+            teamMembers.length > 0
+              ? `<div class="card-row">
+            <span class="card-label">Team Members:</span>
+             <span class="card-value">${teamMembers.join(", ")}</span>
+          </div>`
+              : ""
+          }
           <div class="card-row">
             <span class="card-label">Institution:</span>
              <span class="card-value">${college}</span>
@@ -106,6 +132,18 @@ export async function sendRegistrationConfirmationEmail(params: RegistrationEmai
             <span class="card-label">Team Size:</span>
             <span class="card-value">${params.teamSize} Member(s)</span>
           </div>
+          <div class="card-row">
+            <span class="card-label">Ticket Amount:</span>
+            <span class="card-value" style="color: #34d399;">₹${amount} (₹499 × ${params.teamSize})</span>
+          </div>
+          ${
+            transactionId
+              ? `<div class="card-row">
+            <span class="card-label">Transaction ID:</span>
+            <span class="card-value" style="font-family: monospace; font-size: 13px;">${transactionId}</span>
+          </div>`
+              : ""
+          }
           ${
             isEvent && track
               ? `<div class="card-row">

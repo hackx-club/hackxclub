@@ -25,6 +25,8 @@
 - [Architecture & Tech Stack](#-architecture--tech-stack)
 - [Key Features](#-key-features)
 - [Security & Firewalls](#-security--firewalls)
+- [Ticket Pricing & Checkout Verification](#-ticket-pricing--checkout-verification)
+- [FamGateway Automated UPI & Webhook Integration](#-famgateway-automated-upi--webhook-integration)
 - [Automated Email Notification System](#-automated-email-notification-system)
 - [Project Structure](#-project-structure)
 - [Getting Started](#-getting-started)
@@ -119,6 +121,62 @@ flowchart TD
 * Segmented into two isolated Docker networks:
   * `frontend_net`: Interconnects `caddy` and `app`.
   * `backend_net` (`internal: true`): Restricts `postgres` database communication strictly to `app`. `caddy` cannot reach the database container.
+
+---
+
+## 🎟️ Ticket Pricing & Checkout Verification
+
+HackX 1.0 tickets are priced on a per-participant tier and automatically calculated by team size during checkout.
+
+### 💰 Pricing Formula
+$$\text{Total Amount} = \text{Team Size} \times ₹499\text{ INR}$$
+
+| Team Size | Description | Total Payable |
+| :--- | :--- | :--- |
+| **1 Person** | Solo Participant | **₹499** |
+| **2 People** | Duo Team | **₹998** |
+| **3 People** | Trio Team | **₹1,497** |
+| **4 People** | Quad Team (Max) | **₹1,996** |
+
+### 🛠️ Checkout UX Flow
+1. **Participant & Team Details:** Captures lead builder info and dynamic member input fields (Member 2, 3, 4) depending on the selected team size.
+2. **UPI Payment & Verification:** Displays dynamic payable amount, club UPI ID (`clubhackx@gmail.com`), and mobile deep links. Requires:
+   - **Transaction ID / UTR Number** *(Required)*
+   - **Payment Screenshot Upload** *(Required, PNG/JPG/WEBP under 5MB)*
+3. **Confirmed Digital Ticket Pass:** Upon submission, an identifiable ticket with a unique code (e.g. `HX-9X4B2A`), list of team members, amount paid, and verification status is generated and can be saved or printed.
+
+### 🧪 Local Testing Credentials
+To test the checkout and ticket generation without completing an actual UPI transaction, use the following test ID:
+
+* **Test Transaction ID:** `TEST-TXN-499X`
+* **Test Payment Screenshot:** Select any local sample image file (PNG, JPG, or WEBP).
+
+---
+
+## ⚡ FamGateway Automated UPI & Webhook Integration
+
+The platform includes full native integration with **[FamGateway](https://famgateway.in)** for automated UPI order generation and instant payment reconciliation.
+
+### 1. Gateway Architecture
+* **Dynamic QR & Intent Links:** When a registrant clicks *"Proceed to Checkout"*, the server generates an order with FamGateway, returning a dynamic UPI QR code (`qr_url`) and 1-tap mobile intent URL (`upi://pay?...`).
+* **Live Status Polling:** Registrants can click *"Check Live Payment Status"* on the checkout page to query FamGateway directly.
+* **Non-Custodial:** Funds settle peer-to-peer into the club's linked FamPay/UPI account with zero platform fees.
+
+### 2. Webhook Endpoint & Cryptographic Security
+* **Endpoint URL:** `https://hackx.club/api/webhooks/famgateway` *(or your deployment URL)*
+* **Signature Header:** `X-FamGateway-Signature`
+* **Verification Algorithm:** HMAC-SHA256 computed over raw bytes using `FAMGATEWAY_API_KEY` as the secret key, verified via constant-time comparison (`crypto.timingSafeEqual`) to eliminate timing attack vectors.
+* **Auto-Reconciliation:** When a verified `payment.success` event arrives, the database updates the registration state to `confirmed`, locks in the UTR, and dispatches the attendee's digital ticket confirmation email.
+
+### 3. Setting Up the Webhook in FamGateway Dashboard
+1. Log in to your **[FamGateway Dashboard](https://famgateway.in)**.
+2. Navigate to **Webhook Settings** / **API Configuration**.
+3. Set your Webhook URL to:
+   ```text
+   https://hackx.club/api/webhooks/famgateway
+   ```
+   *(For local testing with ngrok: `https://<your-ngrok-subdomain>.ngrok-free.app/api/webhooks/famgateway`)*
+4. Ensure your `FAMGATEWAY_API_KEY` matches the key configured in `.env`.
 
 ---
 

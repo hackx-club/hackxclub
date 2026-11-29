@@ -34,6 +34,13 @@ export const registerOptions = [
   { value: "general", label: "No specific event, keep me posted" },
 ];
 
+export const TICKET_PRICE_PER_PARTICIPANT_INR = 499;
+
+export function calculateTicketPrice(teamSize: number): number {
+  const boundedSize = Math.max(1, Math.min(4, Math.floor(teamSize || 1)));
+  return boundedSize * TICKET_PRICE_PER_PARTICIPANT_INR;
+}
+
 // HackX 1.0 tracks. Edit or add a track here; icon is one of: ai, industry, climate, open.
 export const trackList = [
   {
