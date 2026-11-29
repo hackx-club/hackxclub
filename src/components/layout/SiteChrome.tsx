@@ -5,6 +5,7 @@ import { SpotlightCard } from "@/components/SpotlightCard";
 import { DecodeText } from "@/components/DecodeText";
 import { sponsors } from "@/content/site-content";
 import sponsorPsp from "@/assets/sponsor-psp.webp";
+import sponsorSurfersway from "@/assets/sponsor-surfersway.svg";
 
 export function Logo() {
   return (
@@ -239,6 +240,7 @@ export function CtaBanner({ title, body }: { title: string; body?: string }) {
 // Sponsor logos live in src/assets; the key comes from sponsors in site-content.ts.
 const sponsorLogos: Record<string, string> = {
   psp: sponsorPsp,
+  surfersway: sponsorSurfersway,
 };
 
 export function SponsorMarquee() {

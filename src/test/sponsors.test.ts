@@ -11,6 +11,11 @@ describe("Confirmed sponsors", () => {
     });
   });
 
+  it("lists Surfersway with a vector logo", () => {
+    expect(sponsors.find((s) => s.name === "Surfersway")?.logo).toBe("surfersway");
+    expect(existsSync(resolve(process.cwd(), "src/assets/sponsor-surfersway.svg"))).toBe(true);
+  });
+
   it("keeps the sponsor logo file in the project so any host can serve it", () => {
     expect(existsSync(resolve(process.cwd(), "src/assets/sponsor-psp.webp"))).toBe(true);
   });

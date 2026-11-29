@@ -21,10 +21,10 @@ function EventsPage() {
       <Section title="Upcoming">
         <Link to="/events/hackx-1-0" className="block transition-transform hover:-translate-y-0.5">
           <Card>
-            <p className="eyebrow">28 December 2026 · 12 hours</p>
+            <p className="eyebrow">28 December 2026 · 10 hours</p>
             <h3 className="mt-3 text-2xl font-semibold">HackX 1.0</h3>
             <p className="mt-2 text-muted-foreground">
-              Over ₹20,000 prize pool · Food included · Venue [TO BE ANNOUNCED]
+              ₹4.5 lakhs prize pool · Food included · Venue [TO BE ANNOUNCED]
             </p>
             <p className="mt-4 text-sm underline underline-offset-4">View details →</p>
           </Card>

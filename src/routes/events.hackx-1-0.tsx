@@ -19,8 +19,8 @@ export const Route = createFileRoute("/events/hackx-1-0")({
   head: () =>
     pageHead(
       "/events/hackx-1-0",
-      "HackX 1.0 – 12-Hour Student Hackathon in Coimbatore | ₹20K+ Prizes",
-      "Join HackX 1.0 on 28 Dec 2026 in Coimbatore, Tamil Nadu. A premier 12-hour student hackathon with ₹20,000+ prize pool, mentor rounds, free food, and 4 innovation tracks.",
+      "HackX 1.0 – 10-Hour Student Hackathon in Coimbatore | ₹4.5 Lakh Prizes",
+      "Join HackX 1.0 on 28 Dec 2026 in Coimbatore, Tamil Nadu. A premier 10-hour student hackathon with a ₹4.5 lakh prize pool, mentor rounds, free food, and 4 innovation tracks.",
       {
         type: "article",
         crumb: "HackX 1.0",
@@ -30,13 +30,13 @@ export const Route = createFileRoute("/events/hackx-1-0")({
           {
             "@context": "https://schema.org",
             "@type": "Event",
-            name: `${e.name} – 12-Hour Student Hackathon in Coimbatore`,
-            startDate: `${e.isoDate}T09:00:00+05:30`,
-            endDate: `${e.isoDate}T21:00:00+05:30`,
+            name: `${e.name} – 10-Hour Student Hackathon in Coimbatore`,
+            startDate: `${e.isoDate}T08:30:00+05:30`,
+            endDate: `${e.isoDate}T19:30:00+05:30`,
             eventStatus: "https://schema.org/EventScheduled",
             eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
             description:
-              "HackX 1.0 is a 12-hour student hackathon in Coimbatore with a prize pool over ₹20,000, free food, mentor guidance, and 4 innovation tracks: AI & Automation, Industry 5.0, Climate & Agritech, and Open Track.",
+              "HackX 1.0 is a 10-hour student hackathon in Coimbatore with a ₹4.5 lakh prize pool, free food, mentor guidance, and 4 innovation tracks: AI & Automation, Industry 5.0, Climate & Agritech, and Open Track.",
             location: {
               "@type": "Place",
               name: e.venue || "Coimbatore, Tamil Nadu",
@@ -83,7 +83,7 @@ function EventPage() {
       <PageHeader
         eyebrow={e.date}
         title={e.name}
-        intro="12 hours to turn an idea into something real. Join student builders across Tamil Nadu for a high-intensity product sprint."
+        intro="10 hours to turn an idea into something real. Join student builders across Tamil Nadu for a high-intensity product sprint."
       />
       <Section>
         {/* Live Countdown Timer */}
@@ -91,7 +91,7 @@ function EventPage() {
           <CountdownTimer targetDate={e.isoDate} />
         </div>
 
-        {/* Quick Facts Grid */}
+        <h2 className="mb-6 text-2xl font-semibold tracking-tight md:text-3xl">HackX at a glance</h2>
         <div className="grid gap-4 md:grid-cols-5">
           {[
             ["Date", e.date],
@@ -113,8 +113,8 @@ function EventPage() {
             Register Now <span className="arrow">→</span>
           </Link>
           <AddToCalendarButton
-            title="HackX 1.0 — 12-Hour Student Hackathon"
-            description="HackX 1.0: 12-hour offline student hackathon with ₹20,000+ prize pool, free food, and mentor rounds. Register at https://hackx.club/register"
+            title="HackX 1.0 — 10-Hour Student Hackathon"
+            description="HackX 1.0: 10-hour offline student hackathon with a ₹4.5 lakh prize pool, free food, and mentor rounds. Register at https://hackx.club/register"
             startDate={e.isoDate}
             location="Coimbatore, Tamil Nadu, India"
           />
@@ -125,7 +125,7 @@ function EventPage() {
         <ol className="divide-y divide-border rounded-xl border border-border" data-reveal>
           {e.schedule.map(([t, x]) => (
             <li key={t} className="flex gap-6 px-6 py-4">
-              <span className="w-20 text-muted-foreground">{t}</span>
+              <span className="w-20 shrink-0 text-muted-foreground tabular-nums">{t}</span>
               <span>{x}</span>
             </li>
           ))}

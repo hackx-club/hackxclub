@@ -100,7 +100,7 @@ export function TracksSection() {
         ))}
       </h2>
       <p className="tracks-sub mt-4 text-lg text-muted-foreground">
-        Pick the problem you want to spend 12 hours on.
+        Pick the problem you want to spend 10 hours on.
       </p>
       <div className="mt-10 grid gap-5 md:grid-cols-2">
         {trackList.map((t, i) => (

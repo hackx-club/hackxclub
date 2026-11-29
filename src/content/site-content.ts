@@ -20,13 +20,13 @@ export const homeStory = {
     {
       number: "03",
       title: "Your idea is part of the next chapter.",
-      body: "Bring it to HackX 1.0. Twelve hours to turn what if into something real.",
+      body: "Bring it to HackX 1.0. Ten hours to turn what if into something real.",
     },
   ],
   pillarsTitle: "Meet. Make. Move forward.",
   eventEyebrow: "The next chapter",
   ctaTitle: "Your idea deserves a first day.",
-  ctaBody: "28 December 2026. Twelve hours. Start with HackX 1.0.",
+  ctaBody: "28 December 2026. Ten hours. Start with HackX 1.0.",
 };
 
 export const registerOptions = [
@@ -70,7 +70,7 @@ export const numbers = [
   { value: 0, suffix: "+", label: "Builders " + TBA },
   { value: 0, suffix: "", label: "Events " + TBA },
   { value: 0, suffix: "+", label: "Colleges " + TBA },
-  { value: 20000, prefix: "₹", suffix: "+", label: "HackX 1.0 prize pool" },
+  { value: 4.5, prefix: "₹", suffix: " lakhs", label: "HackX 1.0 prize pool" },
 ];
 
 export const pillars = [
@@ -90,6 +90,11 @@ export const sponsors = [
     tagline: "Making education simple and clear",
     logo: "psp",
   },
+  {
+    name: "Surfersway",
+    tagline: "",
+    logo: "surfersway",
+  },
 ];
 
 export const hackx1 = {
@@ -97,25 +102,25 @@ export const hackx1 = {
   name: "HackX 1.0",
   date: "28 December 2026",
   isoDate: "2026-12-28",
-  duration: "12 hours",
-  prize: "Over ₹20,000",
+  duration: "10 hours",
+  prize: "₹4.5 lakhs",
   food: "Food included",
   venue: TBA,
   schedule: [
-    ["Hour 0", "Check-in and opening " + TBA],
-    ["Hour 1", "Hacking starts"],
-    ["Hour 4", "Lunch"],
-    ["Hour 8", "Mentor rounds " + TBA],
-    ["Hour 11", "Hacking ends, demos"],
-    ["Hour 12", "Judging and winners"],
+    ["8:30 AM", "Registration & kit distribution"],
+    ["9:20 AM", "Opening ceremony"],
+    ["9:50 AM", "Hacking begins"],
+    ["1:20 PM", "Lunch break"],
+    ["5:30 PM", "Judging & final pitches"],
+    ["7:00 PM", "Awards & closing ceremony"],
   ],
-  prizes: ["Prize split " + TBA, "Total pool over ₹20,000"],
+  prizes: ["Prize split " + TBA, "Total pool ₹4.5 lakhs"],
   rules: ["Team size " + TBA, "Eligibility " + TBA, "Code of conduct " + TBA],
   faq: [
-    ["When is HackX 1.0?", "28 December 2026. It runs for 12 hours."],
+    ["When is HackX 1.0?", "28 December 2026. It runs for 10 hours, 8:30 AM to 7:30 PM."],
     ["Where is it?", "The venue is " + TBA + "."],
     ["Is food provided?", "Yes, food is included."],
-    ["How big is the prize pool?", "Over ₹20,000."],
+    ["How big is the prize pool?", "₹4.5 lakhs."],
     ["How do I register?", "Use the register page or message us on WhatsApp."],
   ],
 };

@@ -78,7 +78,7 @@ function countUp(el: HTMLElement) {
   const target = Number(el.dataset["count"]);
   const start = performance.now();
   const fmt = (n: number) =>
-    `${el.dataset["prefix"] ?? ""}${Math.round(n).toLocaleString("en-IN")}${el.dataset["suffix"] ?? ""}`;
+    `${el.dataset["prefix"] ?? ""}${(Number.isInteger(target) ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString("en-IN")}${el.dataset["suffix"] ?? ""}`;
   const step = (t: number) => {
     const p = Math.min((t - start) / 800, 1);
     el.textContent = fmt(target * (1 - Math.pow(1 - p, 3)));

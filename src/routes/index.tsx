@@ -12,7 +12,7 @@ export const Route = createFileRoute("/")({
     pageHead(
       "/",
       "HackX | Student & Founder Tech Club in India",
-      "HackX is a student and founder tech club in India. We run hackathons and founder meetups. HackX 1.0: 28 Dec 2026, 12 hours.",
+      "HackX is a student and founder tech club in India. We run hackathons and founder meetups. HackX 1.0: 28 Dec 2026, 10 hours.",
     ),
   component: Index,
 });
