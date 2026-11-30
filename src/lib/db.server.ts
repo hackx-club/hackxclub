@@ -321,7 +321,7 @@ export async function insertRegistrationRecord(
   const supa = await getSupabaseAdminClient();
   if (supa) {
     try {
-      await supa.from("registrations").upsert({
+      const fullPayload = {
         name: reg.name,
         college: reg.college,
         phone: reg.phone,
@@ -335,9 +335,24 @@ export async function insertRegistrationRecord(
         transaction_id: reg.transaction_id,
         payment_screenshot: reg.payment_screenshot,
         payment_status: reg.payment_status,
-      });
+      };
+      const { error: fullError } = await supa.from("registrations").insert(fullPayload);
+      if (fullError) {
+        console.warn("[DB Server] Full insert notice, trying core fields:", fullError.message);
+        if (fullError.code === "PGRST204" || fullError.code === "42703" || fullError.message?.includes("column")) {
+          await supa.from("registrations").insert({
+            name: reg.name,
+            college: reg.college,
+            phone: reg.phone,
+            email: reg.email,
+            team_size: reg.team_size,
+            track: reg.track || "",
+            event_slug: reg.event_slug,
+          });
+        }
+      }
     } catch (supaErr) {
-      console.warn("[DB Server] Supabase service role upsert error:", supaErr);
+      console.warn("[DB Server] Supabase service role insert error:", supaErr);
     }
   }
 
