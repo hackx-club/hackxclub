@@ -62,7 +62,10 @@ function writeLocalRegistrations(regs: DbRegistration[]) {
   }
 }
 
-export function getConfirmedPayments(): Record<string, { utr?: string; amount?: number; timestamp: string }> {
+export function getConfirmedPayments(): Record<
+  string,
+  { utr?: string; amount?: number; timestamp: string }
+> {
   try {
     if (!fs.existsSync(CONFIRMED_PAYMENTS_FILE)) return {};
     const content = fs.readFileSync(CONFIRMED_PAYMENTS_FILE, "utf-8");
@@ -102,12 +105,17 @@ export function isOrderOrUtrConfirmed(orderId?: string, utr?: string): boolean {
 }
 
 export async function getSql() {
+  const isVercel = Boolean(process.env["VERCEL"] || process.env["NOW_REGION"]);
   const candidates = [
     process.env["DATABASE_URL"],
     process.env["LOVABLE_DB_MIGRATION_URL"],
-    "postgresql://postgres:postgres@172.22.0.2:5432/hackxclub",
-    "postgresql://postgres:postgres@127.0.0.1:5432/hackxclub",
-    "postgresql://postgres:postgres@localhost:5432/hackxclub",
+    ...(!isVercel
+      ? [
+          "postgresql://postgres:postgres@172.22.0.2:5432/hackxclub",
+          "postgresql://postgres:postgres@127.0.0.1:5432/hackxclub",
+          "postgresql://postgres:postgres@localhost:5432/hackxclub",
+        ]
+      : []),
   ].filter(Boolean) as string[];
 
   for (const url of candidates) {
@@ -205,7 +213,10 @@ export async function ensurePostgresSchema(sql: postgres.Sql) {
   }
 }
 
-export async function checkUtrAlreadyUsed(utr: string, excludeTicketCode?: string): Promise<boolean> {
+export async function checkUtrAlreadyUsed(
+  utr: string,
+  excludeTicketCode?: string,
+): Promise<boolean> {
   const cleanUtr = utr.trim().toLowerCase();
   if (!cleanUtr) return false;
 
@@ -213,8 +224,7 @@ export async function checkUtrAlreadyUsed(utr: string, excludeTicketCode?: strin
   const locals = readLocalRegistrations();
   const fileMatch = locals.find(
     (r) =>
-      r.transaction_id?.trim().toLowerCase() === cleanUtr &&
-      r.ticket_code !== excludeTicketCode,
+      r.transaction_id?.trim().toLowerCase() === cleanUtr && r.ticket_code !== excludeTicketCode,
   );
   if (fileMatch) return true;
 
@@ -271,7 +281,9 @@ export async function insertRegistrationRecord(
   // 1. Save to local persistent storage first
   const locals = readLocalRegistrations();
   const existingIdx = locals.findIndex(
-    (r) => r.ticket_code === reg.ticket_code || (reg.famgateway_order_id && r.famgateway_order_id === reg.famgateway_order_id),
+    (r) =>
+      r.ticket_code === reg.ticket_code ||
+      (reg.famgateway_order_id && r.famgateway_order_id === reg.famgateway_order_id),
   );
   if (existingIdx >= 0) {
     locals[existingIdx] = fullRecord;
@@ -333,7 +345,12 @@ export async function insertRegistrationRecord(
 }
 
 export async function updateRegistrationStatus(
-  identifier: { ticketCode?: string; famgatewayOrderId?: string; transactionId?: string; id?: string },
+  identifier: {
+    ticketCode?: string;
+    famgatewayOrderId?: string;
+    transactionId?: string;
+    id?: string;
+  },
   status: "confirmed" | "pending_verification" | "failed" | "rejected",
   confirmedUtr?: string,
 ): Promise<boolean> {
@@ -391,10 +408,16 @@ export async function updateRegistrationStatus(
         updateData["transaction_id"] = confirmedUtr.trim();
       }
       if (identifier.ticketCode) {
-        await supa.from("registrations").update(updateData).eq("ticket_code", identifier.ticketCode);
+        await supa
+          .from("registrations")
+          .update(updateData)
+          .eq("ticket_code", identifier.ticketCode);
         updated = true;
       } else if (identifier.transactionId) {
-        await supa.from("registrations").update(updateData).eq("transaction_id", identifier.transactionId);
+        await supa
+          .from("registrations")
+          .update(updateData)
+          .eq("transaction_id", identifier.transactionId);
         updated = true;
       }
     } catch (supaErr) {
@@ -451,7 +474,8 @@ export async function fetchAllRegistrationsWithMeta(): Promise<{
             transaction_id: String(r["transaction_id"] || loc?.transaction_id || ""),
             famgateway_order_id: String(r["famgateway_order_id"] || loc?.famgateway_order_id || ""),
             payment_screenshot: String(r["payment_screenshot"] || loc?.payment_screenshot || ""),
-            payment_status: (r["payment_status"] as DbRegistration["payment_status"]) || "pending_verification",
+            payment_status:
+              (r["payment_status"] as DbRegistration["payment_status"]) || "pending_verification",
             created_at: new Date(r["created_at"]).toISOString(),
           };
         });
@@ -482,12 +506,16 @@ export async function fetchAllRegistrationsWithMeta(): Promise<{
           track: String(r.track || ""),
           event_slug: String(r.event_slug || "hackx-1-0"),
           ticket_code: String(r.ticket_code || ""),
-          team_members: typeof r.team_members === "string" ? r.team_members : JSON.stringify(r.team_members || []),
+          team_members:
+            typeof r.team_members === "string"
+              ? r.team_members
+              : JSON.stringify(r.team_members || []),
           amount: Number(r.amount || 1),
           transaction_id: String(r.transaction_id || ""),
           famgateway_order_id: String(r.famgateway_order_id || ""),
           payment_screenshot: String(r.payment_screenshot || ""),
-          payment_status: (r.payment_status as DbRegistration["payment_status"]) || "pending_verification",
+          payment_status:
+            (r.payment_status as DbRegistration["payment_status"]) || "pending_verification",
           created_at: new Date(r.created_at || Date.now()).toISOString(),
         }));
         return { registrations: mapped, source: "Supabase Cloud Database (HTTPS)" };
