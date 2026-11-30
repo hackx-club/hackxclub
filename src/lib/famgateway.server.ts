@@ -5,6 +5,8 @@ export interface FamGatewayOrderParams {
   customerName: string;
   customerPhone: string;
   orderId?: string;
+  webhookUrl?: string;
+  redirectUrl?: string;
 }
 
 export interface FamGatewayOrderResponse {
@@ -21,10 +23,21 @@ export interface FamGatewayOrderResponse {
 export interface FamGatewayWebhookPayload {
   event?: string;
   status: string;
-  order_id: string;
+  order_id?: string;
+  orderId?: string;
   amount?: number | string;
   utr?: string;
+  transaction_id?: string;
   sender_name?: string;
+  data?: {
+    order_id?: string;
+    orderId?: string;
+    status?: string;
+    utr?: string;
+    transaction_id?: string;
+    amount?: number | string;
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 }
 
@@ -35,7 +48,50 @@ export function getFamGatewayApiKey(): string {
 }
 
 /**
- * Validates the X-FamGateway-Signature header using HMAC-SHA256
+ * Validates UTR / Bank Reference number format.
+ * Standard UPI UTRs are 12 digits (e.g. 432109876543).
+ * Accepts 10-22 alphanumeric transaction reference numbers.
+ */
+export function validateUtrFormat(rawUtr: string): { valid: boolean; normalized: string; error?: string } {
+  if (!rawUtr) {
+    return { valid: false, normalized: "", error: "Please enter your 12-digit UTR or transaction ID" };
+  }
+
+  // Remove whitespace and hyphens
+  const clean = rawUtr.trim().replace(/[\s-]/g, "");
+
+  if (clean.length < 6) {
+    return { valid: false, normalized: clean, error: "UTR / Transaction ID is too short" };
+  }
+
+  if (clean.length > 28) {
+    return { valid: false, normalized: clean, error: "UTR / Transaction ID is too long" };
+  }
+
+  // Standard 12-digit numerical UPI UTR
+  if (/^\d{12}$/.test(clean)) {
+    return { valid: true, normalized: clean };
+  }
+
+  // Alphanumeric UPI / IMPS / NetBanking reference (10-22 chars)
+  if (/^[a-zA-Z0-9]{10,24}$/.test(clean)) {
+    return { valid: true, normalized: clean };
+  }
+
+  // If numeric but between 8 and 16 digits
+  if (/^\d{8,16}$/.test(clean)) {
+    return { valid: true, normalized: clean };
+  }
+
+  return {
+    valid: false,
+    normalized: clean,
+    error: "Invalid UTR format. Please enter the 12-digit UPI reference number from your payment receipt.",
+  };
+}
+
+/**
+ * Validates the X-FamGateway-Signature header or authorization
  * with timing-safe comparison to prevent timing attacks.
  */
 export function verifyFamGatewayWebhookSignature(
@@ -43,12 +99,17 @@ export function verifyFamGatewayWebhookSignature(
   signature: string | null,
   apiKeyOverride?: string,
 ): boolean {
-  if (!signature) {
+  const apiKey = (apiKeyOverride || getFamGatewayApiKey()).trim();
+  if (!apiKey) {
     return false;
   }
 
-  const apiKey = (apiKeyOverride || getFamGatewayApiKey()).trim();
-  if (!apiKey) {
+  // 1. Direct API Key check if header provides API Key
+  if (signature && signature.trim() === apiKey) {
+    return true;
+  }
+
+  if (!signature) {
     return false;
   }
 
@@ -91,6 +152,28 @@ export async function createFamGatewayOrder(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
 
+    const bodyPayload: Record<string, unknown> = {
+      amount: params.amount,
+      customer_name: params.customerName,
+      customer_phone: params.customerPhone,
+      order_id: orderId,
+    };
+
+    // Only supply webhook_url if it is a publicly resolvable HTTPS URL (avoiding 400 rejection by gateway)
+    const configuredWebhook = (
+      params.webhookUrl ||
+      process.env["FAMGATEWAY_WEBHOOK_URL"] ||
+      ""
+    ).trim();
+    if (
+      configuredWebhook &&
+      configuredWebhook.startsWith("https://") &&
+      !configuredWebhook.includes("localhost") &&
+      !configuredWebhook.includes("127.0.0.1")
+    ) {
+      bodyPayload["webhook_url"] = configuredWebhook;
+    }
+
     const response = await fetch("https://famgateway.in/api/create-order", {
       method: "POST",
       headers: {
@@ -98,12 +181,7 @@ export async function createFamGatewayOrder(
         "X-Api-Key": apiKey,
         Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
-        amount: params.amount,
-        customer_name: params.customerName,
-        customer_phone: params.customerPhone,
-        order_id: orderId,
-      }),
+      body: JSON.stringify(bodyPayload),
       signal: controller.signal,
     }).finally(() => clearTimeout(timeout));
 
@@ -142,8 +220,8 @@ export async function createFamGatewayOrder(
  * Generates dynamic fallback UPI intent and QR parameters when FamGateway API
  * is offline or under network timeout, keeping checkout seamless.
  */
-function createFallbackOrder(orderId: string, amount: number): FamGatewayOrderResponse {
-  const fallbackUpiId = "clubhackx@gmail.com";
+export function createFallbackOrder(orderId: string, amount: number): FamGatewayOrderResponse {
+  const fallbackUpiId = "santhoshp@yesfam";
   const upiIntent = `upi://pay?pa=${encodeURIComponent(fallbackUpiId)}&pn=HackX%20Club&am=${amount.toFixed(2)}&cu=INR&tn=HackX%20${orderId}`;
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiIntent)}`;
 
@@ -160,40 +238,93 @@ function createFallbackOrder(orderId: string, amount: number): FamGatewayOrderRe
 
 /**
  * Polls the current status of an order from FamGateway.
+ * Handles active verification, paid confirmations, and expired timeout responses.
  */
 export async function checkFamGatewayOrderStatus(
   orderId: string,
-): Promise<{ status: "success" | "pending" | "failed"; utr?: string }> {
-  const apiKey = getFamGatewayApiKey();
+): Promise<{ status: "success" | "pending" | "expired" | "failed"; utr?: string }> {
+  if (!orderId || !orderId.trim()) {
+    return { status: "pending" };
+  }
 
+  const apiKey = getFamGatewayApiKey();
+  const cleanId = orderId.trim();
+
+  // Try 1: Checkout status endpoint
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
+    const timeout = setTimeout(() => controller.abort(), 6000);
 
     const response = await fetch(
-      `https://famgateway.in/api/checkout-status.php?order_id=${encodeURIComponent(orderId)}`,
+      `https://famgateway.in/api/checkout-status.php?order_id=${encodeURIComponent(cleanId)}`,
       {
         headers: {
           "X-Api-Key": apiKey,
+          Authorization: `Bearer ${apiKey}`,
         },
         signal: controller.signal,
       },
     ).finally(() => clearTimeout(timeout));
 
-    if (!response.ok) {
-      return { status: "pending" };
+    const text = await response.text();
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = {};
     }
 
-    const data = await response.json();
-    if (data.status === "success" || data.status === "paid") {
-      return { status: "success", utr: data.utr || data.transaction_id };
+    const st = String(data["status"] || "").toLowerCase();
+    if (st === "success" || st === "paid") {
+      return { status: "success", utr: String(data["utr"] || data["transaction_id"] || "") };
     }
-    if (data.status === "expired" || data.status === "failed") {
+    if (st === "expired") {
+      return { status: "expired" };
+    }
+    if (st === "failed") {
       return { status: "failed" };
     }
-
-    return { status: "pending" };
-  } catch {
-    return { status: "pending" };
+  } catch (err) {
+    console.warn("[FamGateway] checkout-status.php check error:", err);
   }
+
+  // Try 2: Server-side verify-order.php endpoint
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+
+    const response = await fetch(
+      `https://famgateway.in/api/verify-order.php?api_key=${encodeURIComponent(apiKey)}&order_id=${encodeURIComponent(cleanId)}`,
+      {
+        headers: {
+          "X-Api-Key": apiKey,
+          Authorization: `Bearer ${apiKey}`,
+        },
+        signal: controller.signal,
+      },
+    ).finally(() => clearTimeout(timeout));
+
+    const text = await response.text();
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = {};
+    }
+
+    const st = String(data["status"] || "").toLowerCase();
+    if (st === "success" || st === "paid") {
+      return { status: "success", utr: String(data["utr"] || data["transaction_id"] || "") };
+    }
+    if (st === "expired" || response.status === 408) {
+      return { status: "expired" };
+    }
+    if (st === "failed") {
+      return { status: "failed" };
+    }
+  } catch (err) {
+    console.warn("[FamGateway] verify-order.php check error:", err);
+  }
+
+  return { status: "pending" };
 }

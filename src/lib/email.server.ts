@@ -39,6 +39,8 @@ export function getEmailTransporter() {
   });
 }
 
+import { TICKET_PRICE_PER_PARTICIPANT_INR } from "@/content/site-content";
+
 export interface RegistrationEmailParams {
   to: string;
   name: string;
@@ -66,7 +68,7 @@ export async function sendRegistrationConfirmationEmail(params: RegistrationEmai
   const track = escapeHtml(params.track || "");
   const ticketCode = params.ticketCode ? escapeHtml(params.ticketCode) : null;
   const transactionId = params.transactionId ? escapeHtml(params.transactionId) : null;
-  const amount = params.amount ?? params.teamSize * 499;
+  const amount = params.amount ?? params.teamSize * TICKET_PRICE_PER_PARTICIPANT_INR;
   const teamMembers = (params.teamMembers || []).filter(Boolean).map((m) => escapeHtml(m));
 
   const htmlContent = `
@@ -132,7 +134,7 @@ export async function sendRegistrationConfirmationEmail(params: RegistrationEmai
           </div>
           <div class="card-row">
             <span class="card-label">Ticket Amount:</span>
-            <span class="card-value" style="color: #34d399;">₹${amount} (₹499 × ${params.teamSize})</span>
+            <span class="card-value" style="color: #34d399;">₹${amount} (₹${TICKET_PRICE_PER_PARTICIPANT_INR} × ${params.teamSize})</span>
           </div>
           ${
             transactionId

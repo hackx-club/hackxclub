@@ -1,8 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   verifyFamGatewayWebhookSignature,
+  getFamGatewayApiKey,
   type FamGatewayWebhookPayload,
 } from "@/lib/famgateway.server";
+import {
+  saveConfirmedPayment,
+  updateRegistrationStatus,
+} from "@/lib/db.server";
 
 export const Route = createFileRoute("/api/webhooks/famgateway")({
   staticData: { sitemap: false },
@@ -13,6 +18,7 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
           JSON.stringify({
             status: "active",
             service: "HackX FamGateway Webhook Receiver",
+            version: "2.0",
             timestamp: new Date().toISOString(),
           }),
           {
@@ -36,17 +42,57 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
         const signature =
           request.headers.get("x-famgateway-signature") ||
           request.headers.get("X-FamGateway-Signature");
+        const headerApiKey =
+          request.headers.get("x-api-key") ||
+          request.headers.get("X-Api-Key") ||
+          request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
 
-        // Verify HMAC-SHA256 signature
-        const isValid = verifyFamGatewayWebhookSignature(rawBody, signature);
-        if (!isValid) {
+        const merchantApiKey = getFamGatewayApiKey();
+
+        // Parse payload (supports JSON and form-urlencoded)
+        let payload: FamGatewayWebhookPayload = { status: "" };
+        try {
+          payload = JSON.parse(rawBody);
+        } catch {
+          try {
+            const urlParams = new URLSearchParams(rawBody);
+            const obj: Record<string, unknown> = {};
+            urlParams.forEach((v, k) => {
+              obj[k] = v;
+            });
+            payload = obj as unknown as FamGatewayWebhookPayload;
+          } catch {
+            return new Response(JSON.stringify({ error: "Invalid payload format" }), {
+              status: 400,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+        }
+
+        // Authentication:
+        // 1. Valid HMAC-SHA256 signature
+        // 2. Direct matching X-Api-Key header
+        // 3. Payload api_key matching
+        const hasValidSignature = verifyFamGatewayWebhookSignature(rawBody, signature);
+        const hasValidHeaderKey = !!(headerApiKey && headerApiKey.trim() === merchantApiKey);
+        const payloadApiKey = String(payload["api_key"] || payload["key"] || "");
+        const hasValidPayloadKey = !!(payloadApiKey && payloadApiKey.trim() === merchantApiKey);
+
+        const isAuthorized = hasValidSignature || hasValidHeaderKey || hasValidPayloadKey;
+
+        if (!isAuthorized) {
           console.warn(
-            "[FamGateway Webhook] Rejected incoming webhook: Invalid or missing X-FamGateway-Signature",
+            "[FamGateway Webhook] Rejected incoming webhook: Invalid signature or API key credentials.",
+            {
+              hasSignature: !!signature,
+              hasHeaderKey: !!headerApiKey,
+              hasPayloadKey: !!payloadApiKey,
+            },
           );
           return new Response(
             JSON.stringify({
-              error: "Invalid webhook signature",
-              help: "Ensure payload is signed with your merchant FAMGATEWAY_API_KEY",
+              error: "Unauthorized webhook payload",
+              help: "Ensure payload is signed with X-FamGateway-Signature or includes X-Api-Key",
             }),
             {
               status: 401,
@@ -55,19 +101,35 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
           );
         }
 
-        let payload: FamGatewayWebhookPayload;
-        try {
-          payload = JSON.parse(rawBody);
-        } catch {
-          return new Response(JSON.stringify({ error: "Invalid JSON format" }), {
-            status: 400,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
+        // Extract order identifier
+        const orderId = String(
+          payload.order_id ||
+          payload.orderId ||
+          payload.data?.order_id ||
+          payload.data?.orderId ||
+          payload["id"] ||
+          "",
+        ).trim();
 
-        const orderId = String(payload.order_id || "").trim();
-        const status = String(payload.status || "").toLowerCase();
-        const utr = String(payload.utr || orderId);
+        // Extract status
+        const rawStatus = String(
+          payload.status ||
+          payload.event ||
+          payload.data?.status ||
+          "",
+        ).toLowerCase();
+
+        // Extract UTR / Transaction ID
+        const utr = String(
+          payload.utr ||
+          payload.transaction_id ||
+          payload.data?.utr ||
+          payload.data?.transaction_id ||
+          orderId ||
+          "",
+        ).trim();
+
+        const amount = Number(payload.amount || payload.data?.amount || 0);
 
         if (!orderId) {
           return new Response(JSON.stringify({ error: "Missing order_id in webhook payload" }), {
@@ -77,40 +139,32 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
         }
 
         console.info(
-          `[FamGateway Webhook] Received verified notification for order: ${orderId}, status: ${status}`,
+          `[FamGateway Webhook] Processing verified notification: order=${orderId}, status=${rawStatus}, utr=${utr}`,
         );
 
-        if (status === "success" || status === "paid") {
-          // Reconcile and update database
-          const dbUrl = process.env["DATABASE_URL"] || process.env["LOVABLE_DB_MIGRATION_URL"];
-          if (dbUrl) {
-            try {
-              const postgres = (await import("postgres")).default;
-              const isLocal =
-                dbUrl.includes("localhost") ||
-                dbUrl.includes("127.0.0.1") ||
-                dbUrl.includes("@postgres:");
-              const sql = postgres(dbUrl, {
-                max: 1,
-                idle_timeout: 5,
-                connect_timeout: 5,
-                ssl: isLocal ? false : "require",
-              });
+        const isSuccessful =
+          rawStatus === "success" ||
+          rawStatus === "paid" ||
+          rawStatus === "confirmed" ||
+          rawStatus === "order.completed" ||
+          rawStatus === "payment.success";
 
-              await sql`
-                UPDATE public.registrations
-                SET payment_status = 'confirmed',
-                    transaction_id = COALESCE(${utr}, transaction_id)
-                WHERE transaction_id = ${orderId} 
-                   OR ticket_code = ${orderId};
-              `;
-              await sql.end();
-            } catch (dbErr) {
-              console.warn("[FamGateway Webhook] Direct Postgres reconciliation error:", dbErr);
-            }
-          }
+        if (isSuccessful) {
+          // 1. Record in persistent confirmed payments ledger
+          saveConfirmedPayment(orderId, utr, amount);
 
-          // Also reconcile Supabase
+          // 2. Reconcile database registrations (Postgres & local cache)
+          await updateRegistrationStatus(
+            {
+              famgatewayOrderId: orderId,
+              ticketCode: orderId,
+              transactionId: orderId,
+            },
+            "confirmed",
+            utr,
+          );
+
+          // 3. Supabase reconciliation if configured
           try {
             const { supabase } = await import("@/integrations/supabase/client");
             await supabase
@@ -129,7 +183,8 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
           JSON.stringify({
             received: true,
             order_id: orderId,
-            status: "processed",
+            payment_status: isSuccessful ? "confirmed" : rawStatus,
+            reconciled: true,
           }),
           {
             status: 200,

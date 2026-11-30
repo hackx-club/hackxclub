@@ -20,7 +20,7 @@ export const Route = createFileRoute("/register")({
     pageHead(
       "/register",
       "Register for HackX 1.0 | HackX",
-      "Register for HackX 1.0 on 28 December 2026. Secure your ticket for ₹499 per participant.",
+      `Register for HackX 1.0 on 28 December 2026. Secure your ticket for ₹${TICKET_PRICE_PER_PARTICIPANT_INR} per participant.`,
       { crumb: "Register" },
     ),
   component: RegisterPage,
@@ -39,7 +39,8 @@ export const registrationSchema = z.object({
   track: z.string().max(60).optional().default(""),
   team_members: z.array(z.string().trim()).optional().default([]),
   ticket_code: z.string().optional(),
-  transaction_id: z.string().trim().min(3, "Enter your payment transaction or UTR ID").max(100),
+  famgateway_order_id: z.string().optional(),
+  transaction_id: z.string().trim().min(6, "Enter your 12-digit UPI UTR number").max(100),
   payment_screenshot: z.string().trim().min(10, "Please upload your payment screenshot"),
 });
 
@@ -57,6 +58,7 @@ export interface ConfirmedTicket {
   eventSlug: string;
   amount: number;
   transactionId: string;
+  famgatewayOrderId?: string;
   paymentStatus: string;
   createdAt: string;
 }
@@ -85,7 +87,7 @@ export const initiateFamGatewayOrderServerFn = createServerFn({ method: "POST" }
       });
     } catch (err) {
       console.warn("[Register] Failed to initialize FamGateway order:", err);
-      const fallbackUpi = `upi://pay?pa=clubhackx@gmail.com&pn=HackX%20Club&am=${data.amount.toFixed(2)}&cu=INR&tn=HackX%20${data.ticketCode}`;
+      const fallbackUpi = `upi://pay?pa=santhoshp@yesfam&pn=HackX%20Club&am=${data.amount.toFixed(2)}&cu=INR&tn=HackX%20${data.ticketCode}`;
       return {
         ok: true,
         orderId: data.ticketCode,
@@ -98,10 +100,16 @@ export const initiateFamGatewayOrderServerFn = createServerFn({ method: "POST" }
   });
 
 export const checkFamGatewayStatusServerFn = createServerFn({ method: "POST" })
-  .validator((d: { orderId: string }) => d)
+  .validator((d: { orderId: string; utr?: string }) => d)
   .handler(async ({ data }) => {
     try {
       const { checkFamGatewayOrderStatus } = await import("@/lib/famgateway.server");
+      const { isOrderOrUtrConfirmed } = await import("@/lib/db.server");
+
+      if (isOrderOrUtrConfirmed(data.orderId, data.utr)) {
+        return { status: "success" as const, utr: data.utr };
+      }
+
       return await checkFamGatewayOrderStatus(data.orderId);
     } catch {
       return { status: "pending" as const };
@@ -111,84 +119,80 @@ export const checkFamGatewayStatusServerFn = createServerFn({ method: "POST" })
 export const submitRegistrationServerFn = createServerFn({ method: "POST" })
   .validator((d: RegistrationData) => d)
   .handler(async ({ data }) => {
-    let saved = false;
-    const reasons: string[] = [];
     const ticketCode = data.ticket_code || generateTicketCode();
     const amount = calculateTicketPrice(data.team_size);
     const cleanMembers = (data.team_members || []).map((m) => m.trim()).filter(Boolean);
     const teamMembersJson = JSON.stringify(cleanMembers);
 
-    // 1. Try local/direct Postgres first
-    const dbUrl = process.env["DATABASE_URL"] || process.env["LOVABLE_DB_MIGRATION_URL"];
-    if (dbUrl) {
+    // 1. Validate UTR format
+    const { validateUtrFormat } = await import("@/lib/famgateway.server");
+    const utrCheck = validateUtrFormat(data.transaction_id);
+    if (!utrCheck.valid) {
+      return {
+        ok: false,
+        error: utrCheck.error || "Please enter a valid 12-digit UTR number from your UPI receipt.",
+      };
+    }
+    const cleanUtr = utrCheck.normalized;
+
+    // 2. Prevent duplicate UTR usage across registrations
+    const { checkUtrAlreadyUsed, isOrderOrUtrConfirmed, insertRegistrationRecord } =
+      await import("@/lib/db.server");
+    const isDup = await checkUtrAlreadyUsed(cleanUtr, ticketCode);
+    if (isDup) {
+      return {
+        ok: false,
+        error: "This 12-digit UTR has already been registered for an existing ticket. Please check your transaction details.",
+      };
+    }
+
+    // 3. Determine real payment status
+    const gatewayOrderId = data.famgateway_order_id || "";
+    let paymentStatus: "confirmed" | "pending_verification" = "pending_verification";
+
+    if (isOrderOrUtrConfirmed(gatewayOrderId, cleanUtr)) {
+      paymentStatus = "confirmed";
+    } else if (gatewayOrderId) {
       try {
-        const postgres = (await import("postgres")).default;
-        const isLocal =
-          dbUrl.includes("localhost") ||
-          dbUrl.includes("127.0.0.1") ||
-          dbUrl.includes("@postgres:");
-        const sql = postgres(dbUrl, {
-          max: 1,
-          idle_timeout: 5,
-          connect_timeout: 5,
-          ssl: isLocal ? false : "require",
-        });
-
-        // Ensure columns exist on database
-        await sql`
-          ALTER TABLE public.registrations
-            ADD COLUMN IF NOT EXISTS ticket_code text,
-            ADD COLUMN IF NOT EXISTS team_members text,
-            ADD COLUMN IF NOT EXISTS amount integer NOT NULL DEFAULT 499,
-            ADD COLUMN IF NOT EXISTS transaction_id text,
-            ADD COLUMN IF NOT EXISTS payment_screenshot text,
-            ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'pending_verification';
-        `.catch(() => {});
-
-        await sql`
-          INSERT INTO public.registrations (
-            name,
-            college,
-            phone,
-            email,
-            team_size,
-            track,
-            event_slug,
-            ticket_code,
-            team_members,
-            amount,
-            transaction_id,
-            payment_screenshot,
-            payment_status
-          )
-          VALUES (
-            ${data.name},
-            ${data.college},
-            ${data.phone},
-            ${data.email},
-            ${data.team_size},
-            ${data.track || ""},
-            ${data.event_slug},
-            ${ticketCode},
-            ${teamMembersJson},
-            ${amount},
-            ${data.transaction_id},
-            ${data.payment_screenshot},
-            ${"pending_verification"}
-          );
-        `;
-        await sql.end();
-        saved = true;
-      } catch (err: unknown) {
-        console.warn("[Register] Postgres insert error:", err);
-        reasons.push(err instanceof Error ? `Database: ${err.message}` : "Database insert failed");
+        const { checkFamGatewayOrderStatus } = await import("@/lib/famgateway.server");
+        const statusCheck = await checkFamGatewayOrderStatus(gatewayOrderId);
+        if (statusCheck.status === "success") {
+          paymentStatus = "confirmed";
+        }
+      } catch {
+        // Fall back to pending verification
       }
     }
 
-    // 2. Dual-write or fallback to Supabase if configured
+    // 4. Save registration (PostgreSQL with persistent local storage redundancy)
+    const dbResult = await insertRegistrationRecord({
+      name: data.name,
+      college: data.college,
+      phone: data.phone,
+      email: data.email,
+      team_size: data.team_size,
+      track: data.track || "",
+      event_slug: data.event_slug,
+      ticket_code: ticketCode,
+      team_members: teamMembersJson,
+      amount,
+      transaction_id: cleanUtr,
+      famgateway_order_id: gatewayOrderId,
+      payment_screenshot: data.payment_screenshot,
+      payment_status: paymentStatus,
+    });
+
+    if (!dbResult.ok) {
+      return {
+        ok: false,
+        error: dbResult.error || "Failed to record registration.",
+      };
+    }
+
+    // 5. Dual-write to Supabase if available
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      const fullRecord = {
+      await supabase.from("registrations").insert({
         name: data.name,
         college: data.college,
         phone: data.phone,
@@ -199,98 +203,55 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
         ticket_code: ticketCode,
         team_members: teamMembersJson,
         amount,
-        transaction_id: data.transaction_id,
+        transaction_id: cleanUtr,
         payment_screenshot: data.payment_screenshot,
-        payment_status: "pending_verification",
-      };
-      const { error } = await supabase.from("registrations").insert(fullRecord);
-      if (!error) {
-        saved = true;
-      } else {
-        // If Supabase rejected because of missing schema columns (e.g., amount or payment fields),
-        // fallback to inserting the core registration fields so the submission is never lost.
-        const isColumnMismatch =
-          error.message?.includes("column") ||
-          error.message?.includes("schema cache") ||
-          error.code === "PGRST204" ||
-          error.code === "42703";
-
-        if (isColumnMismatch) {
-          console.warn(
-            "[Register] Supabase schema cache missing payment columns, retrying with core fields:",
-            error.message,
-          );
-          const coreRecord = {
-            name: data.name,
-            college: data.college,
-            phone: data.phone,
-            email: data.email,
-            team_size: data.team_size,
-            track: data.track || "",
-            event_slug: data.event_slug,
-          };
-          const { error: coreError } = await supabase.from("registrations").insert(coreRecord);
-          if (!coreError) {
-            saved = true;
-          } else {
-            reasons.push(`Supabase: ${coreError.message}`);
-          }
-        } else {
-          reasons.push(`Supabase: ${error.message}`);
-        }
-      }
-    } catch (err: unknown) {
-      reasons.push(err instanceof Error ? `Supabase: ${err.message}` : "Supabase insert failed");
+        payment_status: paymentStatus,
+      });
+    } catch (supaErr) {
+      console.warn("[Register] Supabase sync notice:", supaErr);
     }
 
-    if (saved) {
-      let emailSent = false;
-      try {
-        const { completeRegistrationConfirmation } =
-          await import("@/lib/registration-confirmation.server");
-        const res = await completeRegistrationConfirmation({
-          to: data.email,
-          name: data.name,
-          college: data.college,
-          teamSize: data.team_size,
-          track: data.track,
-          eventSlug: data.event_slug,
-          ticketCode,
-          amount,
-          transactionId: data.transaction_id,
-          teamMembers: cleanMembers,
-        });
-        emailSent = res.emailSent;
-      } catch (err) {
-        console.warn("[Register] Could not send confirmation email:", err);
-      }
-
-      return {
-        ok: true,
-        emailSent,
-        ticket: {
-          ticketCode,
-          name: data.name,
-          college: data.college,
-          phone: data.phone,
-          email: data.email,
-          teamSize: data.team_size,
-          teamMembers: cleanMembers,
-          track: data.track || "General Track",
-          eventSlug: data.event_slug,
-          amount,
-          transactionId: data.transaction_id,
-          paymentStatus: "pending_verification",
-          createdAt: new Date().toISOString(),
-        },
-      };
+    // 6. Send confirmation email
+    let emailSent = false;
+    try {
+      const { completeRegistrationConfirmation } =
+        await import("@/lib/registration-confirmation.server");
+      const res = await completeRegistrationConfirmation({
+        to: data.email,
+        name: data.name,
+        college: data.college,
+        teamSize: data.team_size,
+        track: data.track,
+        eventSlug: data.event_slug,
+        ticketCode,
+        amount,
+        transactionId: cleanUtr,
+        teamMembers: cleanMembers,
+      });
+      emailSent = res.emailSent;
+    } catch (err) {
+      console.warn("[Register] Could not send confirmation email:", err);
     }
 
     return {
-      ok: false,
-      error: reasons.length
-        ? reasons.join(" · ")
-        : "Failed to record registration (no database reachable)",
+      ok: true,
+      emailSent,
+      ticket: {
+        ticketCode,
+        name: data.name,
+        college: data.college,
+        phone: data.phone,
+        email: data.email,
+        teamSize: data.team_size,
+        teamMembers: cleanMembers,
+        track: data.track || "General Track",
+        eventSlug: data.event_slug,
+        amount,
+        transactionId: cleanUtr,
+        famgatewayOrderId: gatewayOrderId,
+        paymentStatus,
+        createdAt: new Date().toISOString(),
+      },
     };
   });
 
@@ -454,17 +415,21 @@ function RegisterPage() {
     setCheckingStatus(true);
     setStatusMessage("");
     try {
-      const res = await checkFamGatewayStatusServerFn({ data: { orderId: targetOrderId } });
+      const res = await checkFamGatewayStatusServerFn({
+        data: { orderId: targetOrderId, utr: transactionId.trim() },
+      });
       if (res.status === "success") {
         setStatusMessage("✓ Payment confirmed by FamGateway!");
         if (res.utr) {
           setTransactionId(res.utr);
         }
+      } else if (res.status === "expired") {
+        setStatusMessage("Gateway timer expired. If you transferred ₹" + totalAmount + ", enter your 12-digit UTR below.");
       } else {
         setStatusMessage("Payment pending. Please complete UPI transfer and check again.");
       }
     } catch {
-      setStatusMessage("Could not verify status automatically. Please enter your UTR number.");
+      setStatusMessage("Could not verify status automatically. Please enter your 12-digit UTR number below.");
     } finally {
       setCheckingStatus(false);
     }
@@ -485,6 +450,7 @@ function RegisterPage() {
       track: event === "hackx-1-0" ? track : "",
       team_members: activeMembers,
       ticket_code: ticketCode,
+      famgateway_order_id: gatewayOrder?.orderId || ticketCode,
       transaction_id: transactionId.trim(),
       payment_screenshot: paymentScreenshot,
     };
@@ -543,7 +509,7 @@ function RegisterPage() {
       <PageHeader
         eyebrow="HackX 1.0 · 28 Dec 2026"
         title="Register & Get Ticket"
-        intro="₹499 per participant. Secure your spot in minutes."
+        intro={`₹${TICKET_PRICE_PER_PARTICIPANT_INR} per participant. Secure your spot in minutes.`}
       />
 
       <Section>
@@ -561,9 +527,23 @@ function RegisterPage() {
                     HackX 1.0 Ticket
                   </h2>
                 </div>
-                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-400">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                  Payment Verification Pending
+                <div
+                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium ${
+                    confirmedTicket.paymentStatus === "confirmed"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      confirmedTicket.paymentStatus === "confirmed"
+                        ? "bg-emerald-400"
+                        : "bg-amber-400 animate-pulse"
+                    }`}
+                  />
+                  {confirmedTicket.paymentStatus === "confirmed"
+                    ? "✓ Payment Verified & Confirmed"
+                    : "Payment Verification Pending"}
                 </div>
               </div>
 
@@ -677,21 +657,32 @@ function RegisterPage() {
 
               {/* Status Message */}
               <div className="mt-6 rounded-lg bg-accent/40 p-4 text-xs text-muted-foreground leading-relaxed">
-                {emailSent ? (
+                {confirmedTicket.paymentStatus === "confirmed" ? (
+                  <p className="text-emerald-400 font-medium">
+                    ✓ Your payment has been verified and confirmed! Your official entry pass is active.
+                  </p>
+                ) : (
                   <p className="text-foreground">
-                    ✓ A confirmation email with your ticket details has been sent to{" "}
+                    Your ticket registration has been recorded with transaction reference:{" "}
+                    <code className="font-mono text-primary font-bold">{confirmedTicket.transactionId}</code>.
+                  </p>
+                )}
+                {emailSent ? (
+                  <p className="mt-1 text-foreground">
+                    ✓ A confirmation email with your ticket pass details has been delivered to{" "}
                     <strong>{confirmedTicket.email}</strong>.
                   </p>
                 ) : (
-                  <p>
-                    Your ticket registration has been recorded successfully. Please save or
-                    screenshot this ticket for your check-in records.
+                  <p className="mt-1">
+                    Please save or screenshot this digital ticket pass for event check-in on{" "}
+                    <strong>{hackx1.date}</strong>.
                   </p>
                 )}
-                <p className="mt-1">
-                  Our operations team is cross-checking your transaction ID. You will receive final
-                  event check-in details prior to December 28, 2026.
-                </p>
+                {confirmedTicket.paymentStatus !== "confirmed" && (
+                  <p className="mt-1 text-muted-foreground">
+                    Our operations team is verifying your 12-digit UTR with the banking ledger.
+                  </p>
+                )}
               </div>
 
               {/* Action Buttons */}
@@ -1102,19 +1093,20 @@ function RegisterPage() {
                   {/* Transaction ID */}
                   <label className="grid gap-1.5 text-xs font-medium">
                     <span>
-                      Transaction ID / UTR Number <span className="text-destructive">*</span>
+                      12-Digit Transaction UTR / Bank Reference Number <span className="text-destructive">*</span>
                     </span>
                     <input
                       name="transaction_id"
                       type="text"
                       value={transactionId}
                       onChange={(e) => setTransactionId(e.target.value)}
-                      placeholder="e.g. 432109876543 or 12-digit UTR"
+                      placeholder="e.g. 432109876543 (12-digit UTR)"
+                      maxLength={32}
                       className={field}
                       required
                     />
                     <span className="text-[11px] text-muted-foreground">
-                      Found in your UPI payment receipt (12-digit UTR or transaction reference number).
+                      Found in your UPI payment receipt (Google Pay, PhonePe, Paytm, or FamApp 12-digit UTR or transaction ID).
                     </span>
                     {errors["transaction_id"] && (
                       <span className="text-destructive">{errors["transaction_id"]}</span>
