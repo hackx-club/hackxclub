@@ -339,7 +339,11 @@ export async function insertRegistrationRecord(
       const { error: fullError } = await supa.from("registrations").insert(fullPayload);
       if (fullError) {
         console.warn("[DB Server] Full insert notice, trying core fields:", fullError.message);
-        if (fullError.code === "PGRST204" || fullError.code === "42703" || fullError.message?.includes("column")) {
+        if (
+          fullError.code === "PGRST204" ||
+          fullError.code === "42703" ||
+          fullError.message?.includes("column")
+        ) {
           await supa.from("registrations").insert({
             name: reg.name,
             college: reg.college,
