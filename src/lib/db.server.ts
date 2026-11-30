@@ -135,6 +135,22 @@ export async function getSql() {
   return null;
 }
 
+export async function getSupabaseAdminClient() {
+  const serviceRoleKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  const supabaseUrl = process.env["SUPABASE_URL"] || process.env["VITE_SUPABASE_URL"];
+  if (serviceRoleKey && supabaseUrl) {
+    try {
+      const { createClient } = await import("@supabase/supabase-js");
+      return createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export async function ensurePostgresSchema(sql: postgres.Sql) {
   try {
     await sql`
@@ -170,6 +186,12 @@ export async function ensurePostgresSchema(sql: postgres.Sql) {
     `.catch(() => {});
 
     await sql`
+      CREATE INDEX IF NOT EXISTS idx_registrations_ticket_code ON public.registrations (ticket_code);
+      CREATE INDEX IF NOT EXISTS idx_registrations_fam_order_id ON public.registrations (famgateway_order_id);
+      CREATE INDEX IF NOT EXISTS idx_registrations_transaction_id ON public.registrations (transaction_id);
+    `.catch(() => {});
+
+    await sql`
       CREATE TABLE IF NOT EXISTS public.contact_messages (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         name text NOT NULL,
@@ -177,17 +199,15 @@ export async function ensurePostgresSchema(sql: postgres.Sql) {
         message text NOT NULL,
         created_at timestamptz NOT NULL DEFAULT now()
       );
-    `;
+    `.catch(() => {});
   } catch (err) {
-    console.warn("[DB Server] Ensure schema error:", err);
+    console.warn("[DB Server] ensurePostgresSchema notice:", err);
   }
 }
 
 export async function checkUtrAlreadyUsed(utr: string, excludeTicketCode?: string): Promise<boolean> {
   const cleanUtr = utr.trim().toLowerCase();
-  if (!cleanUtr || cleanUtr === "placeholder" || cleanUtr.length < 5) {
-    return false;
-  }
+  if (!cleanUtr) return false;
 
   // Check file backup
   const locals = readLocalRegistrations();
@@ -212,6 +232,25 @@ export async function checkUtrAlreadyUsed(utr: string, excludeTicketCode?: strin
       return rows.length > 0;
     } catch {
       await sql.end().catch(() => {});
+    }
+  }
+
+  // Check Supabase Service Role
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const { data } = await supa
+        .from("registrations")
+        .select("id, ticket_code")
+        .ilike("transaction_id", cleanUtr)
+        .limit(1);
+      if (data && data.length > 0) {
+        if (!excludeTicketCode || data[0]?.ticket_code !== excludeTicketCode) {
+          return true;
+        }
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -241,8 +280,7 @@ export async function insertRegistrationRecord(
   }
   writeLocalRegistrations(locals);
 
-  // 2. Dual write to Postgres
-  let postgresSaved = false;
+  // 2. Dual write to Postgres if available
   const sql = await getSql();
   if (sql) {
     try {
@@ -252,19 +290,42 @@ export async function insertRegistrationRecord(
           name, college, phone, email, team_size, track, event_slug,
           ticket_code, team_members, amount, transaction_id, famgateway_order_id,
           payment_screenshot, payment_status
-        )
-        VALUES (
-          ${reg.name}, ${reg.college}, ${reg.phone}, ${reg.email}, ${reg.team_size},
-          ${reg.track || ""}, ${reg.event_slug}, ${reg.ticket_code}, ${reg.team_members || ""},
-          ${reg.amount}, ${reg.transaction_id || ""}, ${reg.famgateway_order_id || ""},
+        ) VALUES (
+          ${reg.name}, ${reg.college}, ${reg.phone}, ${reg.email},
+          ${reg.team_size}, ${reg.track}, ${reg.event_slug},
+          ${reg.ticket_code}, ${reg.team_members}, ${reg.amount},
+          ${reg.transaction_id}, ${reg.famgateway_order_id || null},
           ${reg.payment_screenshot || ""}, ${reg.payment_status}
         );
       `;
-      postgresSaved = true;
       await sql.end();
     } catch (dbErr) {
       console.warn("[DB Server] Postgres insert error:", dbErr);
       await sql.end().catch(() => {});
+    }
+  }
+
+  // 3. Write to Supabase with Service Role if available
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      await supa.from("registrations").upsert({
+        name: reg.name,
+        college: reg.college,
+        phone: reg.phone,
+        email: reg.email,
+        team_size: reg.team_size,
+        track: reg.track,
+        event_slug: reg.event_slug,
+        ticket_code: reg.ticket_code,
+        team_members: reg.team_members,
+        amount: reg.amount,
+        transaction_id: reg.transaction_id,
+        payment_screenshot: reg.payment_screenshot,
+        payment_status: reg.payment_status,
+      });
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase service role upsert error:", supaErr);
     }
   }
 
@@ -321,10 +382,35 @@ export async function updateRegistrationStatus(
     }
   }
 
+  // 3. Update Supabase Service Role
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const updateData: Record<string, any> = { payment_status: status };
+      if (confirmedUtr && confirmedUtr.trim()) {
+        updateData["transaction_id"] = confirmedUtr.trim();
+      }
+      if (identifier.ticketCode) {
+        await supa.from("registrations").update(updateData).eq("ticket_code", identifier.ticketCode);
+        updated = true;
+      } else if (identifier.transactionId) {
+        await supa.from("registrations").update(updateData).eq("transaction_id", identifier.transactionId);
+        updated = true;
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase service role update error:", supaErr);
+    }
+  }
+
   return updated;
 }
 
-export async function fetchAllRegistrations(): Promise<DbRegistration[]> {
+export async function fetchAllRegistrationsWithMeta(): Promise<{
+  registrations: DbRegistration[];
+  source: string;
+  warning?: string;
+}> {
+  // 1. Try Postgres
   const sql = await getSql();
   if (sql) {
     try {
@@ -344,12 +430,11 @@ export async function fetchAllRegistrations(): Promise<DbRegistration[]> {
       `;
       await sql.end();
       if (rows && rows.length > 0) {
-        // Merge with local records
         const localMap = new Map<string, DbRegistration>();
         for (const loc of readLocalRegistrations()) {
           localMap.set(loc.ticket_code, loc);
         }
-        return rows.map((r) => {
+        const mapped = rows.map((r) => {
           const loc = localMap.get(r["ticket_code"]);
           return {
             id: String(r["id"]),
@@ -370,12 +455,61 @@ export async function fetchAllRegistrations(): Promise<DbRegistration[]> {
             created_at: new Date(r["created_at"]).toISOString(),
           };
         });
+        return { registrations: mapped, source: "PostgreSQL Database" };
       }
     } catch (err) {
-      console.warn("[DB Server] Postgres fetch error, using local fallback:", err);
+      console.warn("[DB Server] Postgres fetch error:", err);
       await sql.end().catch(() => {});
     }
   }
 
-  return readLocalRegistrations();
+  // 2. Try Supabase with Service Role Key
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const { data, error } = await supa
+        .from("registrations")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (!error && data) {
+        const mapped: DbRegistration[] = data.map((r: any) => ({
+          id: String(r.id || ""),
+          name: String(r.name || ""),
+          college: String(r.college || ""),
+          phone: String(r.phone || ""),
+          email: String(r.email || ""),
+          team_size: Number(r.team_size || 1),
+          track: String(r.track || ""),
+          event_slug: String(r.event_slug || "hackx-1-0"),
+          ticket_code: String(r.ticket_code || ""),
+          team_members: typeof r.team_members === "string" ? r.team_members : JSON.stringify(r.team_members || []),
+          amount: Number(r.amount || 1),
+          transaction_id: String(r.transaction_id || ""),
+          famgateway_order_id: String(r.famgateway_order_id || ""),
+          payment_screenshot: String(r.payment_screenshot || ""),
+          payment_status: (r.payment_status as DbRegistration["payment_status"]) || "pending_verification",
+          created_at: new Date(r.created_at || Date.now()).toISOString(),
+        }));
+        return { registrations: mapped, source: "Supabase Cloud Database (HTTPS)" };
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase query error:", supaErr);
+    }
+  }
+
+  // 3. Fallback to Local Ephemeral Ledger
+  const locals = readLocalRegistrations();
+  const isVercel = Boolean(process.env["VERCEL"] || process.env["NOW_REGION"]);
+  return {
+    registrations: locals,
+    source: isVercel ? "Vercel Ephemeral (No Cloud DB Connected)" : "Local Persistent Ledger",
+    warning: isVercel
+      ? "No persistent database is connected to your Vercel deployment. Registrations on Vercel cannot persist across serverless restarts without DATABASE_URL or SUPABASE_SERVICE_ROLE_KEY configured in your Vercel Project Settings > Environment Variables."
+      : undefined,
+  };
+}
+
+export async function fetchAllRegistrations(): Promise<DbRegistration[]> {
+  const result = await fetchAllRegistrationsWithMeta();
+  return result.registrations;
 }

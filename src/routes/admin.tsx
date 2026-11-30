@@ -41,8 +41,8 @@ export const fetchAdminDataServerFn = createServerFn({ method: "POST" })
     }
 
     try {
-      const { fetchAllRegistrations, getSql } = await import("@/lib/db.server");
-      const registrations = await fetchAllRegistrations();
+      const { fetchAllRegistrationsWithMeta, getSql, getSupabaseAdminClient } = await import("@/lib/db.server");
+      const { registrations, source, warning } = await fetchAllRegistrationsWithMeta();
 
       let messages: ContactMessage[] = [];
       const sql = await getSql();
@@ -58,6 +58,21 @@ export const fetchAdminDataServerFn = createServerFn({ method: "POST" })
         } catch {
           await sql.end().catch(() => {});
         }
+      } else {
+        const supa = await getSupabaseAdminClient();
+        if (supa) {
+          try {
+            const { data: msgRows } = await supa
+              .from("contact_messages")
+              .select("*")
+              .order("created_at", { ascending: false });
+            if (msgRows) {
+              messages = msgRows as unknown as ContactMessage[];
+            }
+          } catch {
+            // ignore
+          }
+        }
       }
 
       return {
@@ -65,7 +80,8 @@ export const fetchAdminDataServerFn = createServerFn({ method: "POST" })
         authed: true,
         registrations,
         messages,
-        source: sql ? "PostgreSQL & Ledger" : "Persistent Local Ledger",
+        source,
+        warning,
       };
     } catch (err: unknown) {
       console.warn("[Admin Server] Error fetching registrations:", err);
@@ -180,6 +196,7 @@ function AdminPage() {
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [dataSource, setDataSource] = useState<string>("");
   const [dataError, setDataError] = useState<string>("");
+  const [dbWarning, setDbWarning] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTrack, setSelectedTrack] = useState("all");
@@ -213,6 +230,7 @@ function AdminPage() {
         setRegistrations((res.registrations as Registration[]) || []);
         setMessages((res.messages as ContactMessage[]) || []);
         setDataSource(res.source || "Database");
+        setDbWarning(res.warning || null);
         if (res.error) setDataError(res.error);
         sessionStorage.setItem("hx_admin_auth", "true");
         sessionStorage.setItem("hx_admin_user", user);
@@ -546,6 +564,18 @@ function AdminPage() {
       {dataError && (
         <div className="mt-4 rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive">
           {dataError}
+        </div>
+      )}
+
+      {dbWarning && (
+        <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200">
+          <div className="flex items-start gap-2.5">
+            <span className="text-base leading-none">⚠️</span>
+            <div>
+              <p className="font-semibold text-amber-300">Database Persistence Notice</p>
+              <p className="mt-1 leading-relaxed text-amber-200/90">{dbWarning}</p>
+            </div>
+          </div>
         </div>
       )}
 
