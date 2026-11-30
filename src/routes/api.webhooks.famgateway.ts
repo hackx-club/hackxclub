@@ -4,10 +4,7 @@ import {
   getFamGatewayApiKey,
   type FamGatewayWebhookPayload,
 } from "@/lib/famgateway.server";
-import {
-  saveConfirmedPayment,
-  updateRegistrationStatus,
-} from "@/lib/db.server";
+import { saveConfirmedPayment, updateRegistrationStatus } from "@/lib/db.server";
 
 export const Route = createFileRoute("/api/webhooks/famgateway")({
   staticData: { sitemap: false },
@@ -104,29 +101,26 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
         // Extract order identifier
         const orderId = String(
           payload.order_id ||
-          payload.orderId ||
-          payload.data?.order_id ||
-          payload.data?.orderId ||
-          payload["id"] ||
-          "",
+            payload.orderId ||
+            payload.data?.order_id ||
+            payload.data?.orderId ||
+            payload["id"] ||
+            "",
         ).trim();
 
         // Extract status
         const rawStatus = String(
-          payload.status ||
-          payload.event ||
-          payload.data?.status ||
-          "",
+          payload.status || payload.event || payload.data?.status || "",
         ).toLowerCase();
 
         // Extract UTR / Transaction ID
         const utr = String(
           payload.utr ||
-          payload.transaction_id ||
-          payload.data?.utr ||
-          payload.data?.transaction_id ||
-          orderId ||
-          "",
+            payload.transaction_id ||
+            payload.data?.utr ||
+            payload.data?.transaction_id ||
+            orderId ||
+            "",
         ).trim();
 
         const amount = Number(payload.amount || payload.data?.amount || 0);

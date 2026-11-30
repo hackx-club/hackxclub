@@ -142,7 +142,8 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
     if (isDup) {
       return {
         ok: false,
-        error: "This 12-digit UTR has already been registered for an existing ticket. Please check your transaction details.",
+        error:
+          "This 12-digit UTR has already been registered for an existing ticket. Please check your transaction details.",
       };
     }
 
@@ -424,12 +425,18 @@ function RegisterPage() {
           setTransactionId(res.utr);
         }
       } else if (res.status === "expired") {
-        setStatusMessage("Gateway timer expired. If you transferred ₹" + totalAmount + ", enter your 12-digit UTR below.");
+        setStatusMessage(
+          "Gateway timer expired. If you transferred ₹" +
+            totalAmount +
+            ", enter your 12-digit UTR below.",
+        );
       } else {
         setStatusMessage("Payment pending. Please complete UPI transfer and check again.");
       }
     } catch {
-      setStatusMessage("Could not verify status automatically. Please enter your 12-digit UTR number below.");
+      setStatusMessage(
+        "Could not verify status automatically. Please enter your 12-digit UTR number below.",
+      );
     } finally {
       setCheckingStatus(false);
     }
@@ -659,12 +666,16 @@ function RegisterPage() {
               <div className="mt-6 rounded-lg bg-accent/40 p-4 text-xs text-muted-foreground leading-relaxed">
                 {confirmedTicket.paymentStatus === "confirmed" ? (
                   <p className="text-emerald-400 font-medium">
-                    ✓ Your payment has been verified and confirmed! Your official entry pass is active.
+                    ✓ Your payment has been verified and confirmed! Your official entry pass is
+                    active.
                   </p>
                 ) : (
                   <p className="text-foreground">
                     Your ticket registration has been recorded with transaction reference:{" "}
-                    <code className="font-mono text-primary font-bold">{confirmedTicket.transactionId}</code>.
+                    <code className="font-mono text-primary font-bold">
+                      {confirmedTicket.transactionId}
+                    </code>
+                    .
                   </p>
                 )}
                 {emailSent ? (
@@ -1093,7 +1104,8 @@ function RegisterPage() {
                   {/* Transaction ID */}
                   <label className="grid gap-1.5 text-xs font-medium">
                     <span>
-                      12-Digit Transaction UTR / Bank Reference Number <span className="text-destructive">*</span>
+                      12-Digit Transaction UTR / Bank Reference Number{" "}
+                      <span className="text-destructive">*</span>
                     </span>
                     <input
                       name="transaction_id"
@@ -1106,7 +1118,8 @@ function RegisterPage() {
                       required
                     />
                     <span className="text-[11px] text-muted-foreground">
-                      Found in your UPI payment receipt (Google Pay, PhonePe, Paytm, or FamApp 12-digit UTR or transaction ID).
+                      Found in your UPI payment receipt (Google Pay, PhonePe, Paytm, or FamApp
+                      12-digit UTR or transaction ID).
                     </span>
                     {errors["transaction_id"] && (
                       <span className="text-destructive">{errors["transaction_id"]}</span>

@@ -108,7 +108,9 @@ describe("FamGateway Integration & Webhook Security", () => {
     expect(fallback.ok).toBe(true);
     expect(fallback.amount).toBe(499);
     expect(fallback.qrUrl).toBeDefined();
-    expect(decodeURIComponent(fallback.upiIntent || "")).toMatch(/santhoshp@yesfam|clubhackx@gmail\.com/);
+    expect(decodeURIComponent(fallback.upiIntent || "")).toMatch(
+      /santhoshp@yesfam|clubhackx@gmail\.com/,
+    );
 
     globalThis.fetch = originalFetch;
   });

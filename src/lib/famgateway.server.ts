@@ -52,9 +52,17 @@ export function getFamGatewayApiKey(): string {
  * Standard UPI UTRs are 12 digits (e.g. 432109876543).
  * Accepts 10-22 alphanumeric transaction reference numbers.
  */
-export function validateUtrFormat(rawUtr: string): { valid: boolean; normalized: string; error?: string } {
+export function validateUtrFormat(rawUtr: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
   if (!rawUtr) {
-    return { valid: false, normalized: "", error: "Please enter your 12-digit UTR or transaction ID" };
+    return {
+      valid: false,
+      normalized: "",
+      error: "Please enter your 12-digit UTR or transaction ID",
+    };
   }
 
   // Remove whitespace and hyphens
@@ -86,7 +94,8 @@ export function validateUtrFormat(rawUtr: string): { valid: boolean; normalized:
   return {
     valid: false,
     normalized: clean,
-    error: "Invalid UTR format. Please enter the 12-digit UPI reference number from your payment receipt.",
+    error:
+      "Invalid UTR format. Please enter the 12-digit UPI reference number from your payment receipt.",
   };
 }
 

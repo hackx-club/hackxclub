@@ -41,7 +41,8 @@ export const fetchAdminDataServerFn = createServerFn({ method: "POST" })
     }
 
     try {
-      const { fetchAllRegistrationsWithMeta, getSql, getSupabaseAdminClient } = await import("@/lib/db.server");
+      const { fetchAllRegistrationsWithMeta, getSql, getSupabaseAdminClient } =
+        await import("@/lib/db.server");
       const { registrations, source, warning } = await fetchAllRegistrationsWithMeta();
 
       let messages: ContactMessage[] = [];
@@ -204,7 +205,11 @@ function AdminPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Selected screenshot preview modal
-  const [previewProof, setPreviewProof] = useState<{ name: string; url: string; utr: string } | null>(null);
+  const [previewProof, setPreviewProof] = useState<{
+    name: string;
+    url: string;
+    utr: string;
+  } | null>(null);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
 
   // Check existing session
@@ -311,12 +316,18 @@ function AdminPage() {
 
       if (res.ok) {
         if (res.status === "success") {
-          alert(`✓ Gateway verified payment as SUCCESS!\nUTR: ${res.utr || "Verified on bank ledger"}`);
+          alert(
+            `✓ Gateway verified payment as SUCCESS!\nUTR: ${res.utr || "Verified on bank ledger"}`,
+          );
           await handleUpdateStatus(reg, "confirmed");
         } else if (res.status === "expired") {
-          alert(`Gateway Status: EXPIRED (${targetOrder})\nThe checkout timer ended. Please verify the 12-digit UTR against your bank statements before confirming.`);
+          alert(
+            `Gateway Status: EXPIRED (${targetOrder})\nThe checkout timer ended. Please verify the 12-digit UTR against your bank statements before confirming.`,
+          );
         } else {
-          alert(`Gateway Status: ${res.status?.toUpperCase() || "PENDING"}\nPayment not detected automatically yet.`);
+          alert(
+            `Gateway Status: ${res.status?.toUpperCase() || "PENDING"}\nPayment not detected automatically yet.`,
+          );
         }
       } else {
         alert(`Gateway check notice: ${res.error || "Unable to reach gateway"}`);
@@ -485,7 +496,9 @@ function AdminPage() {
 
   // Summary Metrics
   const confirmedCount = registrations.filter((r) => r.payment_status === "confirmed").length;
-  const pendingCount = registrations.filter((r) => r.payment_status === "pending_verification").length;
+  const pendingCount = registrations.filter(
+    (r) => r.payment_status === "pending_verification",
+  ).length;
   const totalRevenue = registrations
     .filter((r) => r.payment_status === "confirmed")
     .reduce((acc, r) => acc + (r.amount || r.team_size * TICKET_PRICE_PER_PARTICIPANT_INR), 0);
@@ -502,9 +515,7 @@ function AdminPage() {
                 <h3 className="text-lg font-bold text-foreground">
                   Payment Proof · {previewProof.name}
                 </h3>
-                <p className="font-mono text-xs text-muted-foreground">
-                  UTR: {previewProof.utr}
-                </p>
+                <p className="font-mono text-xs text-muted-foreground">UTR: {previewProof.utr}</p>
               </div>
               <button
                 type="button"
@@ -719,7 +730,9 @@ function AdminPage() {
                       {/* Ticket ID */}
                       <td className="px-4 py-3 font-mono text-xs">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-primary">{r.ticket_code || "HX-PENDING"}</span>
+                          <span className="font-bold text-primary">
+                            {r.ticket_code || "HX-PENDING"}
+                          </span>
                           {r.ticket_code && (
                             <button
                               type="button"
