@@ -193,7 +193,7 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
     // 5. Dual-write to Supabase if available
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      await supabase.from("registrations").insert({
+      const fullRecord = {
         name: data.name,
         college: data.college,
         phone: data.phone,
@@ -207,7 +207,24 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
         transaction_id: cleanUtr,
         payment_screenshot: data.payment_screenshot,
         payment_status: paymentStatus,
-      });
+      };
+      const { error } = await supabase.from("registrations").insert(fullRecord);
+      if (error) {
+        console.warn("[Register] Full record insert notice:", error.message);
+        if (error.code === "PGRST204" || error.message?.includes("column")) {
+          // Fallback to core fields if payment columns don't exist yet in Supabase
+          const coreRecord = {
+            name: data.name,
+            college: data.college,
+            phone: data.phone,
+            email: data.email,
+            team_size: data.team_size,
+            track: data.track || "",
+            event_slug: data.event_slug,
+          };
+          await supabase.from("registrations").insert(coreRecord);
+        }
+      }
     } catch (supaErr) {
       console.warn("[Register] Supabase sync notice:", supaErr);
     }
