@@ -190,43 +190,45 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
       };
     }
 
-    // 5. Dual-write to Supabase if available
-    try {
-      const { supabase } = await import("@/integrations/supabase/client");
-      const fullRecord = {
-        name: data.name,
-        college: data.college,
-        phone: data.phone,
-        email: data.email,
-        team_size: data.team_size,
-        track: data.track || "",
-        event_slug: data.event_slug,
-        ticket_code: ticketCode,
-        team_members: teamMembersJson,
-        amount,
-        transaction_id: cleanUtr,
-        payment_screenshot: data.payment_screenshot,
-        payment_status: paymentStatus,
-      };
-      const { error } = await supabase.from("registrations").insert(fullRecord);
-      if (error) {
-        console.warn("[Register] Full record insert notice:", error.message);
-        if (error.code === "PGRST204" || error.message?.includes("column")) {
-          // Fallback to core fields if payment columns don't exist yet in Supabase
-          const coreRecord = {
-            name: data.name,
-            college: data.college,
-            phone: data.phone,
-            email: data.email,
-            team_size: data.team_size,
-            track: data.track || "",
-            event_slug: data.event_slug,
-          };
-          await supabase.from("registrations").insert(coreRecord);
+    // 5. Fallback to anon Supabase client only if service-role insert did not already sync
+    if (!dbResult.supabaseSynced) {
+      try {
+        const { supabase } = await import("@/integrations/supabase/client");
+        const fullRecord = {
+          name: data.name,
+          college: data.college,
+          phone: data.phone,
+          email: data.email,
+          team_size: data.team_size,
+          track: data.track || "",
+          event_slug: data.event_slug,
+          ticket_code: ticketCode,
+          team_members: teamMembersJson,
+          amount,
+          transaction_id: cleanUtr,
+          payment_screenshot: data.payment_screenshot,
+          payment_status: paymentStatus,
+        };
+        const { error } = await supabase.from("registrations").insert(fullRecord);
+        if (error) {
+          console.warn("[Register] Full record insert notice:", error.message);
+          if (error.code === "PGRST204" || error.message?.includes("column")) {
+            // Fallback to core fields if payment columns don't exist yet in Supabase
+            const coreRecord = {
+              name: data.name,
+              college: data.college,
+              phone: data.phone,
+              email: data.email,
+              team_size: data.team_size,
+              track: data.track || "",
+              event_slug: data.event_slug,
+            };
+            await supabase.from("registrations").insert(coreRecord);
+          }
         }
+      } catch (supaErr) {
+        console.warn("[Register] Supabase sync notice:", supaErr);
       }
-    } catch (supaErr) {
-      console.warn("[Register] Supabase sync notice:", supaErr);
     }
 
     // 6. Send confirmation email

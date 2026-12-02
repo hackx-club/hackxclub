@@ -30,22 +30,15 @@ export const submitContactMessageServerFn = createServerFn({ method: "POST" })
   .validator((d: z.infer<typeof schema>) => d)
   .handler(async ({ data }) => {
     let saved = false;
+    const { getSql, ensurePostgresSchema, getSupabaseAdminClient } = await import(
+      "@/lib/db.server"
+    );
 
-    // 1. Try local/direct Postgres first
-    const dbUrl = process.env["DATABASE_URL"] || process.env["LOVABLE_DB_MIGRATION_URL"];
-    if (dbUrl) {
+    // 1. Save to Postgres if available
+    const sql = await getSql();
+    if (sql) {
       try {
-        const postgres = (await import("postgres")).default;
-        const isLocal =
-          dbUrl.includes("localhost") ||
-          dbUrl.includes("127.0.0.1") ||
-          dbUrl.includes("@postgres:");
-        const sql = postgres(dbUrl, {
-          max: 1,
-          idle_timeout: 5,
-          connect_timeout: 5,
-          ssl: isLocal ? false : "require",
-        });
+        await ensurePostgresSchema(sql);
         await sql`
           INSERT INTO public.contact_messages (name, email, message)
           VALUES (${data.name}, ${data.email}, ${data.message});
@@ -54,16 +47,33 @@ export const submitContactMessageServerFn = createServerFn({ method: "POST" })
         saved = true;
       } catch (err: unknown) {
         console.warn("[Contact] Postgres insert error:", err);
+        await sql.end().catch(() => {});
       }
     }
 
-    // 2. Dual-write or fallback to Supabase if configured
-    try {
-      const { supabase } = await import("@/integrations/supabase/client");
-      const { error } = await supabase.from("contact_messages").insert(data);
-      if (!error) saved = true;
-    } catch {
-      // Supabase is optional in localdb mode
+    // 2. Dual-write or fallback to Supabase (prefer service role, fallback to anon insert)
+    let supaSaved = false;
+    const supaAdmin = await getSupabaseAdminClient();
+    if (supaAdmin) {
+      try {
+        const { error } = await supaAdmin.from("contact_messages").insert(data);
+        if (!error) {
+          saved = true;
+          supaSaved = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (!supaSaved) {
+      try {
+        const { supabase } = await import("@/integrations/supabase/client");
+        const { error } = await supabase.from("contact_messages").insert(data);
+        if (!error) saved = true;
+      } catch {
+        // Supabase is optional in localdb mode
+      }
     }
 
     if (saved) return { ok: true };

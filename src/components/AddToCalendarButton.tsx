@@ -16,8 +16,8 @@ export function AddToCalendarButton({
   const [open, setOpen] = useState(false);
 
   const cleanDate = startDate.replace(/-/g, "");
-  // 9:00 AM to 9:00 PM IST (03:30 to 15:30 UTC)
-  const gCalDates = `${cleanDate}T033000Z/${cleanDate}T153000Z`;
+  // 8:30 AM to 7:30 PM IST (03:00 to 14:00 UTC)
+  const gCalDates = `${cleanDate}T030000Z/${cleanDate}T140000Z`;
 
   const gCalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
     title,
@@ -36,8 +36,8 @@ export function AddToCalendarButton({
       `SUMMARY:${title}`,
       `DESCRIPTION:${description.replace(/\n/g, "\\n")}`,
       `LOCATION:${location}`,
-      `DTSTART:${cleanDate}T033000Z`,
-      `DTEND:${cleanDate}T153000Z`,
+      `DTSTART:${cleanDate}T030000Z`,
+      `DTEND:${cleanDate}T140000Z`,
       "STATUS:CONFIRMED",
       "END:VEVENT",
       "END:VCALENDAR",

@@ -25,7 +25,10 @@ const DATA_DIR = path.resolve(process.cwd(), "data");
 const REGISTRATIONS_FILE = path.join(DATA_DIR, "registrations.json");
 const CONFIRMED_PAYMENTS_FILE = path.join(DATA_DIR, "confirmed_payments.json");
 
-function ensureDataFiles() {
+let dataFilesReady = false;
+
+function ensureDataFiles(): boolean {
+  if (dataFilesReady) return true;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -36,12 +39,13 @@ function ensureDataFiles() {
     if (!fs.existsSync(CONFIRMED_PAYMENTS_FILE)) {
       fs.writeFileSync(CONFIRMED_PAYMENTS_FILE, JSON.stringify({}), "utf-8");
     }
+    dataFilesReady = true;
+    return true;
   } catch (err) {
-    console.warn("[DB Server] Failed to ensure data files:", err);
+    console.warn("[DB Server] Local ledger unavailable:", err);
+    return false;
   }
 }
-
-ensureDataFiles();
 
 function readLocalRegistrations(): DbRegistration[] {
   try {
@@ -55,7 +59,7 @@ function readLocalRegistrations(): DbRegistration[] {
 
 function writeLocalRegistrations(regs: DbRegistration[]) {
   try {
-    ensureDataFiles();
+    if (!ensureDataFiles()) return;
     fs.writeFileSync(REGISTRATIONS_FILE, JSON.stringify(regs, null, 2), "utf-8");
   } catch (err) {
     console.warn("[DB Server] Failed to write local registrations:", err);
@@ -77,7 +81,7 @@ export function getConfirmedPayments(): Record<
 
 export function saveConfirmedPayment(orderId: string, utr?: string, amount?: number) {
   try {
-    ensureDataFiles();
+    if (!ensureDataFiles()) return;
     const payments = getConfirmedPayments();
     payments[orderId.trim()] = {
       utr: utr ? utr.trim() : undefined,
@@ -104,39 +108,41 @@ export function isOrderOrUtrConfirmed(orderId?: string, utr?: string): boolean {
   return false;
 }
 
+let schemaEnsured = false;
+
 export async function getSql() {
   const isVercel = Boolean(process.env["VERCEL"] || process.env["NOW_REGION"]);
-  const candidates = [
-    process.env["DATABASE_URL"],
-    process.env["LOVABLE_DB_MIGRATION_URL"],
-    ...(!isVercel
-      ? [
-          "postgresql://postgres:postgres@172.22.0.2:5432/hackxclub",
-          "postgresql://postgres:postgres@127.0.0.1:5432/hackxclub",
-          "postgresql://postgres:postgres@localhost:5432/hackxclub",
-        ]
-      : []),
-  ].filter(Boolean) as string[];
+  const configured = [process.env["DATABASE_URL"], process.env["LOVABLE_DB_MIGRATION_URL"]].filter(
+    Boolean,
+  ) as string[];
+  const candidates =
+    configured.length > 0
+      ? configured
+      : !isVercel && process.env["NODE_ENV"] !== "production"
+        ? [
+            "postgresql://postgres:postgres@127.0.0.1:5432/hackxclub",
+            "postgresql://postgres:postgres@localhost:5432/hackxclub",
+          ]
+        : [];
 
   for (const url of candidates) {
-    try {
-      const isLocal =
-        url.includes("localhost") ||
-        url.includes("127.0.0.1") ||
-        url.includes("172.") ||
-        url.includes("@postgres:");
-      const client = postgres(url, {
-        max: 1,
-        idle_timeout: 5,
-        connect_timeout: 3,
-        ssl: isLocal ? false : "require",
-      });
+    const isLocal =
+      url.includes("localhost") ||
+      url.includes("127.0.0.1") ||
+      url.includes("172.") ||
+      url.includes("@postgres:");
+    const client = postgres(url, {
+      max: 1,
+      idle_timeout: 5,
+      connect_timeout: 2,
+      ssl: isLocal ? false : "require",
+    });
 
-      // Probe connection
+    try {
       await client`SELECT 1 as test;`;
       return client;
     } catch {
-      continue;
+      await client.end().catch(() => {});
     }
   }
 
@@ -160,6 +166,7 @@ export async function getSupabaseAdminClient() {
 }
 
 export async function ensurePostgresSchema(sql: postgres.Sql) {
+  if (schemaEnsured) return;
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS public.registrations (
@@ -193,11 +200,16 @@ export async function ensurePostgresSchema(sql: postgres.Sql) {
         ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'pending_verification';
     `.catch(() => {});
 
-    await sql`
-      CREATE INDEX IF NOT EXISTS idx_registrations_ticket_code ON public.registrations (ticket_code);
-      CREATE INDEX IF NOT EXISTS idx_registrations_fam_order_id ON public.registrations (famgateway_order_id);
-      CREATE INDEX IF NOT EXISTS idx_registrations_transaction_id ON public.registrations (transaction_id);
-    `.catch(() => {});
+    // Run each index statement separately because postgres.js prepared queries disallow multi-command strings.
+    await sql`CREATE INDEX IF NOT EXISTS idx_registrations_ticket_code ON public.registrations (ticket_code);`.catch(
+      () => {},
+    );
+    await sql`CREATE INDEX IF NOT EXISTS idx_registrations_fam_order_id ON public.registrations (famgateway_order_id);`.catch(
+      () => {},
+    );
+    await sql`CREATE INDEX IF NOT EXISTS idx_registrations_transaction_id ON public.registrations (transaction_id);`.catch(
+      () => {},
+    );
 
     await sql`
       CREATE TABLE IF NOT EXISTS public.contact_messages (
@@ -208,6 +220,7 @@ export async function ensurePostgresSchema(sql: postgres.Sql) {
         created_at timestamptz NOT NULL DEFAULT now()
       );
     `.catch(() => {});
+    schemaEnsured = true;
   } catch (err) {
     console.warn("[DB Server] ensurePostgresSchema notice:", err);
   }
@@ -235,7 +248,7 @@ export async function checkUtrAlreadyUsed(
       const rows = await sql`
         SELECT id, ticket_code FROM public.registrations
         WHERE LOWER(TRIM(transaction_id)) = ${cleanUtr}
-          AND (${excludeTicketCode ? sql`ticket_code != ${excludeTicketCode}` : sql`true`})
+          AND (${excludeTicketCode ? sql`ticket_code IS DISTINCT FROM ${excludeTicketCode}` : sql`true`})
         LIMIT 1;
       `;
       await sql.end();
@@ -269,7 +282,12 @@ export async function checkUtrAlreadyUsed(
 
 export async function insertRegistrationRecord(
   reg: Omit<DbRegistration, "id" | "created_at">,
-): Promise<{ ok: boolean; registration: DbRegistration; error?: string }> {
+): Promise<{
+  ok: boolean;
+  registration: DbRegistration;
+  supabaseSynced?: boolean;
+  error?: string;
+}> {
   const id = `reg_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 7)}`;
   const created_at = new Date().toISOString();
   const fullRecord: DbRegistration = {
@@ -318,6 +336,7 @@ export async function insertRegistrationRecord(
   }
 
   // 3. Write to Supabase with Service Role if available
+  let supabaseSynced = false;
   const supa = await getSupabaseAdminClient();
   if (supa) {
     try {
@@ -333,26 +352,38 @@ export async function insertRegistrationRecord(
         team_members: reg.team_members,
         amount: reg.amount,
         transaction_id: reg.transaction_id,
+        famgateway_order_id: reg.famgateway_order_id || null,
         payment_screenshot: reg.payment_screenshot,
         payment_status: reg.payment_status,
       };
       const { error: fullError } = await supa.from("registrations").insert(fullPayload);
-      if (fullError) {
+      if (!fullError) {
+        supabaseSynced = true;
+      } else {
         console.warn("[DB Server] Full insert notice, trying core fields:", fullError.message);
         if (
           fullError.code === "PGRST204" ||
           fullError.code === "42703" ||
           fullError.message?.includes("column")
         ) {
-          await supa.from("registrations").insert({
-            name: reg.name,
-            college: reg.college,
-            phone: reg.phone,
-            email: reg.email,
-            team_size: reg.team_size,
-            track: reg.track || "",
-            event_slug: reg.event_slug,
-          });
+          const { famgateway_order_id: _ignored, ...withoutGatewayOrder } = fullPayload;
+          const { error: fallbackErr } = await supa
+            .from("registrations")
+            .insert(withoutGatewayOrder);
+          if (!fallbackErr) {
+            supabaseSynced = true;
+          } else {
+            const { error: coreErr } = await supa.from("registrations").insert({
+              name: reg.name,
+              college: reg.college,
+              phone: reg.phone,
+              email: reg.email,
+              team_size: reg.team_size,
+              track: reg.track || "",
+              event_slug: reg.event_slug,
+            });
+            if (!coreErr) supabaseSynced = true;
+          }
         }
       }
     } catch (supaErr) {
@@ -360,7 +391,7 @@ export async function insertRegistrationRecord(
     }
   }
 
-  return { ok: true, registration: fullRecord };
+  return { ok: true, registration: fullRecord, supabaseSynced };
 }
 
 export async function updateRegistrationStatus(
@@ -422,22 +453,31 @@ export async function updateRegistrationStatus(
   const supa = await getSupabaseAdminClient();
   if (supa) {
     try {
-      const updateData: Record<string, any> = { payment_status: status };
+      const updateData: { payment_status: DbRegistration["payment_status"]; transaction_id?: string } =
+        {
+          payment_status: status,
+        };
       if (confirmedUtr && confirmedUtr.trim()) {
-        updateData["transaction_id"] = confirmedUtr.trim();
+        updateData.transaction_id = confirmedUtr.trim();
       }
-      if (identifier.ticketCode) {
-        await supa
+      const filters: Array<[string, string]> = [];
+      if (identifier.id) filters.push(["id", identifier.id]);
+      if (identifier.ticketCode) filters.push(["ticket_code", identifier.ticketCode]);
+      if (identifier.famgatewayOrderId) {
+        filters.push(["famgateway_order_id", identifier.famgatewayOrderId]);
+      }
+      if (identifier.transactionId) filters.push(["transaction_id", identifier.transactionId]);
+
+      for (const [col, val] of filters) {
+        const { data: updatedRows, error: updErr } = await supa
           .from("registrations")
           .update(updateData)
-          .eq("ticket_code", identifier.ticketCode);
-        updated = true;
-      } else if (identifier.transactionId) {
-        await supa
-          .from("registrations")
-          .update(updateData)
-          .eq("transaction_id", identifier.transactionId);
-        updated = true;
+          .eq(col, val)
+          .select("id");
+        if (!updErr && updatedRows && updatedRows.length > 0) {
+          updated = true;
+          break;
+        }
       }
     } catch (supaErr) {
       console.warn("[DB Server] Supabase service role update error:", supaErr);
@@ -471,7 +511,7 @@ export async function fetchAllRegistrationsWithMeta(): Promise<{
         ORDER BY created_at DESC;
       `;
       await sql.end();
-      if (rows && rows.length > 0) {
+      if (rows) {
         const localMap = new Map<string, DbRegistration>();
         for (const loc of readLocalRegistrations()) {
           localMap.set(loc.ticket_code, loc);
@@ -515,27 +555,27 @@ export async function fetchAllRegistrationsWithMeta(): Promise<{
         .select("*")
         .order("created_at", { ascending: false });
       if (!error && data) {
-        const mapped: DbRegistration[] = data.map((r: any) => ({
-          id: String(r.id || ""),
-          name: String(r.name || ""),
-          college: String(r.college || ""),
-          phone: String(r.phone || ""),
-          email: String(r.email || ""),
-          team_size: Number(r.team_size || 1),
-          track: String(r.track || ""),
-          event_slug: String(r.event_slug || "hackx-1-0"),
-          ticket_code: String(r.ticket_code || ""),
+        const mapped: DbRegistration[] = (data as Array<Record<string, unknown>>).map((r) => ({
+          id: String(r["id"] || ""),
+          name: String(r["name"] || ""),
+          college: String(r["college"] || ""),
+          phone: String(r["phone"] || ""),
+          email: String(r["email"] || ""),
+          team_size: Number(r["team_size"] || 1),
+          track: String(r["track"] || ""),
+          event_slug: String(r["event_slug"] || "hackx-1-0"),
+          ticket_code: String(r["ticket_code"] || ""),
           team_members:
-            typeof r.team_members === "string"
-              ? r.team_members
-              : JSON.stringify(r.team_members || []),
-          amount: Number(r.amount || 1),
-          transaction_id: String(r.transaction_id || ""),
-          famgateway_order_id: String(r.famgateway_order_id || ""),
-          payment_screenshot: String(r.payment_screenshot || ""),
+            typeof r["team_members"] === "string"
+              ? r["team_members"]
+              : JSON.stringify(r["team_members"] || []),
+          amount: Number(r["amount"] || 1),
+          transaction_id: String(r["transaction_id"] || ""),
+          famgateway_order_id: String(r["famgateway_order_id"] || ""),
+          payment_screenshot: String(r["payment_screenshot"] || ""),
           payment_status:
-            (r.payment_status as DbRegistration["payment_status"]) || "pending_verification",
-          created_at: new Date(r.created_at || Date.now()).toISOString(),
+            (r["payment_status"] as DbRegistration["payment_status"]) || "pending_verification",
+          created_at: new Date(String(r["created_at"] || Date.now())).toISOString(),
         }));
         return { registrations: mapped, source: "Supabase Cloud Database (HTTPS)" };
       }

@@ -1,5 +1,10 @@
 import nodemailer from "nodemailer";
-import { hackx1, socials } from "@/content/site-content";
+import { site, whatsappUrl } from "@/config/site";
+import {
+  hackx1,
+  socials,
+  TICKET_PRICE_PER_PARTICIPANT_INR,
+} from "@/content/site-content";
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => {
@@ -38,8 +43,6 @@ export function getEmailTransporter() {
     },
   });
 }
-
-import { TICKET_PRICE_PER_PARTICIPANT_INR } from "@/content/site-content";
 
 export interface RegistrationEmailParams {
   to: string;
@@ -163,13 +166,13 @@ export async function sendRegistrationConfirmationEmail(params: RegistrationEmai
         </div>
 
          <p>For questions about your registration, contact the HackX team:</p>
-         <a href="https://wa.me/919715803110" class="btn">Contact on WhatsApp</a>
+         <a href="${whatsappUrl("Hi HackX, I have a question about my registration")}" class="btn">Contact on WhatsApp</a>
 
-        <p>If you have any questions or want to update your team members, feel free to reply directly to this email (<a href="mailto:clubhackx@gmail.com" style="color: #60a5fa;">clubhackx@gmail.com</a>).</p>
+        <p>If you have any questions or want to update your team members, feel free to reply directly to this email (<a href="mailto:${socials.email}" style="color: #60a5fa;">${socials.email}</a>).</p>
       </div>
       <div class="footer">
-        <p>© ${new Date().getFullYear()} HackX Club • All Rights Reserved</p>
-        <p><a href="https://hackx.club" style="color: #94a3b8; text-decoration: none;">hackx.club</a> • Coimbatore, Tamil Nadu, India</p>
+        <p>© ${new Date().getFullYear()} ${site.name} Club • All Rights Reserved</p>
+        <p><a href="${site.url}" style="color: #94a3b8; text-decoration: none;">${site.domain}</a> • Coimbatore, Tamil Nadu, India</p>
       </div>
     </div>
   </body>

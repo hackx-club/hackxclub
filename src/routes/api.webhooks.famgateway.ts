@@ -113,14 +113,9 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
           payload.status || payload.event || payload.data?.status || "",
         ).toLowerCase();
 
-        // Extract UTR / Transaction ID
+        // Extract UTR / Transaction ID (only when actually provided by gateway)
         const utr = String(
-          payload.utr ||
-            payload.transaction_id ||
-            payload.data?.utr ||
-            payload.data?.transaction_id ||
-            orderId ||
-            "",
+          payload.utr || payload.transaction_id || payload.data?.utr || payload.data?.transaction_id || "",
         ).trim();
 
         const amount = Number(payload.amount || payload.data?.amount || 0);
@@ -145,9 +140,9 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
 
         if (isSuccessful) {
           // 1. Record in persistent confirmed payments ledger
-          saveConfirmedPayment(orderId, utr, amount);
+          saveConfirmedPayment(orderId, utr || undefined, amount);
 
-          // 2. Reconcile database registrations (Postgres & local cache)
+          // 2. Reconcile database registrations (Postgres, Supabase service role, & local ledger)
           await updateRegistrationStatus(
             {
               famgatewayOrderId: orderId,
@@ -155,22 +150,8 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
               transactionId: orderId,
             },
             "confirmed",
-            utr,
+            utr || undefined,
           );
-
-          // 3. Supabase reconciliation if configured
-          try {
-            const { supabase } = await import("@/integrations/supabase/client");
-            await supabase
-              .from("registrations")
-              .update({
-                payment_status: "confirmed",
-                transaction_id: utr,
-              })
-              .or(`ticket_code.eq.${orderId},transaction_id.eq.${orderId}`);
-          } catch (supaErr) {
-            console.warn("[FamGateway Webhook] Supabase reconciliation error:", supaErr);
-          }
         }
 
         return new Response(

@@ -13,10 +13,10 @@ interface TimeLeft {
 }
 
 function calculateTimeLeft(target: string): TimeLeft {
-  // Assume 09:00 AM local time if only YYYY-MM-DD is passed
+  // Assume 08:30 AM IST if only YYYY-MM-DD is passed
   const targetTime = target.includes("T")
     ? new Date(target).getTime()
-    : new Date(`${target}T09:00:00`).getTime();
+    : new Date(`${target}T08:30:00+05:30`).getTime();
   const now = new Date().getTime();
   const diff = targetTime - now;
 

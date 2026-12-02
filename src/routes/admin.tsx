@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useState, useEffect, useMemo } from "react";
-import { TICKET_PRICE_PER_PARTICIPANT_INR } from "@/content/site-content";
+import { TICKET_PRICE_PER_PARTICIPANT_INR, tracks } from "@/content/site-content";
 
 export interface Registration {
   id: string;
@@ -121,19 +121,6 @@ export const updatePaymentStatusServerFn = createServerFn({ method: "POST" })
         { id: data.id, ticketCode: data.ticketCode },
         data.status,
       );
-
-      // Also reconcile Supabase if configured
-      try {
-        const { supabase } = await import("@/integrations/supabase/client");
-        if (data.ticketCode) {
-          await supabase
-            .from("registrations")
-            .update({ payment_status: data.status })
-            .eq("ticket_code", data.ticketCode);
-        }
-      } catch (supaErr) {
-        console.warn("[Admin Server] Supabase update warning:", supaErr);
-      }
 
       return { ok: success };
     } catch (err: unknown) {
@@ -674,12 +661,11 @@ function AdminPage() {
                 className="rounded-lg border border-input bg-background px-3 py-1.5 text-xs text-foreground outline-none focus:border-ring cursor-pointer"
               >
                 <option value="all">All Tracks</option>
-                <option value="AI & Automation">AI & Automation</option>
-                <option value="Industry & Supply Chain (Industry 5.0)">
-                  Industry & Supply Chain
-                </option>
-                <option value="Climate & Agritech">Climate & Agritech</option>
-                <option value="Open Track">Open Track</option>
+                {tracks.map((trackName) => (
+                  <option key={trackName} value={trackName}>
+                    {trackName}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
