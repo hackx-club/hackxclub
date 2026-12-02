@@ -15,7 +15,8 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SiteNav, SiteFooter, WhatsAppFab, MobileBar } from "@/components/layout/SiteChrome";
 import { Motion } from "@/components/layout/Motion";
-import { site } from "@/config/site";
+import { PHONE, site } from "@/config/site";
+import { socials } from "@/content/site-content";
 import "@/lib/sitemap";
 
 function NotFoundComponent() {
@@ -96,7 +97,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           name: site.name,
           url: site.url,
           logo: `${site.url}/favicon.svg`,
-          description: "A student and founder tech club in India.",
+          description:
+            "A student-led and founder-supported tech club in Coimbatore, Tamil Nadu, India running hackathons and builder meetups.",
+          email: socials.email,
+          telephone: `+${PHONE}`,
+          address: {
+            "@type": "PostalAddress",
+            addressLocality: "Coimbatore",
+            addressRegion: "Tamil Nadu",
+            addressCountry: "IN",
+          },
+          areaServed: ["Coimbatore", "Tamil Nadu", "India"],
+          sameAs: [`https://www.instagram.com/${socials.instagram}/`],
+        }),
+      },
+      {
+        type: "application/ld+json",
+        children: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          name: site.name,
+          url: site.url,
         }),
       },
     ],
@@ -105,6 +126,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "dns-prefetch", href: "https://fonts.googleapis.com" },
+      { rel: "dns-prefetch", href: "https://fonts.gstatic.com" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {

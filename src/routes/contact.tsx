@@ -13,9 +13,13 @@ export const Route = createFileRoute("/contact")({
   head: () =>
     pageHead(
       "/contact",
-      "Contact HackX",
-      "Reach HackX on WhatsApp, email, Instagram or LinkedIn, or send a short message.",
-      { crumb: "Contact" },
+      "Contact HackX | Coimbatore Student Tech Club",
+      "Connect with HackX in Coimbatore, Tamil Nadu. WhatsApp is our preferred mode of communication, or reach us by email, Instagram, or our contact form.",
+      {
+        crumb: "Contact",
+        keywords:
+          "Contact HackX, HackX WhatsApp, Coimbatore Hackathon Support, HackX Email, HackX Instagram",
+      },
     ),
   component: ContactPage,
 });
@@ -30,9 +34,8 @@ export const submitContactMessageServerFn = createServerFn({ method: "POST" })
   .validator((d: z.infer<typeof schema>) => d)
   .handler(async ({ data }) => {
     let saved = false;
-    const { getSql, ensurePostgresSchema, getSupabaseAdminClient } = await import(
-      "@/lib/db.server"
-    );
+    const { getSql, ensurePostgresSchema, getSupabaseAdminClient } =
+      await import("@/lib/db.server");
 
     // 1. Save to Postgres if available
     const sql = await getSql();
@@ -109,12 +112,16 @@ function ContactPage() {
   ] as const;
   return (
     <main>
-      <PageHeader eyebrow="Contact" title="Talk to us." intro="WhatsApp is fastest." />
+      <PageHeader
+        eyebrow="Contact"
+        title="Talk to us."
+        intro="WhatsApp is our preferred mode of communication for prompt responses."
+      />
       <Section>
         <div className="grid gap-10 md:grid-cols-2">
           <div className="grid content-start gap-3">
             <Link to="/register" className="btn-silver justify-center">
-              Register for an event <span className="arrow">→</span>
+              Register your team for HackX 1.0 <span className="arrow">→</span>
             </Link>
             {channels.map(([k, v, href]) => (
               <Card key={k}>
@@ -136,30 +143,57 @@ function ContactPage() {
           </div>
           {status === "done" ? (
             <SpotlightCard className="rounded-2xl p-8" role="status">
-              <h2 className="text-2xl font-semibold">Thanks, message received.</h2>
-              <p className="mt-2 text-muted-foreground">We'll get back to you soon.</p>
+              <h2 className="text-2xl font-semibold">
+                Thank you — your message has been received.
+              </h2>
+              <p className="mt-2 text-muted-foreground">
+                Our team will review your inquiry and get back to you shortly. For time-sensitive
+                questions, WhatsApp remains our preferred mode of communication.
+              </p>
             </SpotlightCard>
           ) : (
             <form onSubmit={submit} noValidate className="grid content-start gap-4">
-              {(["name", "email"] as const).map((n) => (
-                <label key={n} className="grid gap-1.5 text-sm capitalize">
-                  {n}
+              {(
+                [
+                  { name: "name", label: "Your Name", placeholder: "Your full name", type: "text" },
+                  {
+                    name: "email",
+                    label: "Your Email",
+                    placeholder: "Your email address",
+                    type: "email",
+                  },
+                ] as const
+              ).map((item) => (
+                <label key={item.name} className="grid gap-1.5 text-sm">
+                  {item.label}
                   <input
-                    name={n}
-                    type={n === "email" ? "email" : "text"}
-                    maxLength={n === "email" ? 255 : 100}
+                    name={item.name}
+                    type={item.type}
+                    placeholder={item.placeholder}
+                    maxLength={item.name === "email" ? 255 : 100}
                     className={field}
                   />
-                  {errors[n] && <span className="normal-case text-destructive">{errors[n]}</span>}
+                  {errors[item.name] && (
+                    <span className="text-destructive">{errors[item.name]}</span>
+                  )}
                 </label>
               ))}
               <label className="grid gap-1.5 text-sm">
                 Message
-                <textarea name="message" rows={5} maxLength={1000} className={field} />
+                <textarea
+                  name="message"
+                  rows={5}
+                  maxLength={1000}
+                  placeholder="Write your question or inquiry"
+                  className={field}
+                />
                 {errors["message"] && <span className="text-destructive">{errors["message"]}</span>}
               </label>
               {status === "error" && (
-                <p className="text-sm text-destructive">Couldn't send. Try WhatsApp instead.</p>
+                <p className="text-sm text-destructive">
+                  Unable to send your message right now. Please contact us via WhatsApp, our
+                  preferred mode of communication.
+                </p>
               )}
               <button
                 type="submit"

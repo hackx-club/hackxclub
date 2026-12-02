@@ -11,8 +11,12 @@ export const Route = createFileRoute("/")({
   head: () =>
     pageHead(
       "/",
-      "HackX | Student & Founder Tech Club in India",
-      "HackX is a student and founder tech club in India. We run hackathons and founder meetups. HackX 1.0: 28 Dec 2026, 10 hours.",
+      "HackX | Student & Founder Tech Club in Coimbatore, India",
+      "HackX is a student-led tech and founder club in Coimbatore, Tamil Nadu running hands-on hackathons and builder meetups. Join HackX 1.0 on 28 December 2026.",
+      {
+        keywords:
+          "HackX, Student Hackathon Coimbatore, Tamil Nadu Hackathon 2026, Student Tech Club India, Founder Meetup Coimbatore, HackX 1.0",
+      },
     ),
   component: Index,
 });
@@ -41,7 +45,7 @@ function Index() {
           ))}
         </div>
         <Link to="/about" className="mt-10 inline-flex text-sm font-medium" data-reveal>
-          Meet the people behind HackX <span className="arrow ml-2">→</span>
+          Read why we built HackX &amp; meet the team <span className="arrow ml-2">→</span>
         </Link>
       </section>
 
@@ -90,15 +94,18 @@ function Index() {
               ))}
             </div>
             <p className="mt-10 text-sm font-medium">
-              See details <span className="arrow">→</span>
+              Explore HackX 1.0 schedule, tracks &amp; prizes <span className="arrow">→</span>
             </p>
           </SpotlightCard>
         </Link>
       </section>
 
       <section className="py-20">
-        <div className="mx-auto max-w-6xl px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6">
           <p className="eyebrow mb-6">Sponsors</p>
+          <Link to="/partner" className="mb-6 text-xs text-muted-foreground hover:text-foreground">
+            Partner as a sponsor or mentor <span className="arrow">→</span>
+          </Link>
         </div>
         <SponsorMarquee />
       </section>

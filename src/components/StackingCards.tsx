@@ -107,7 +107,15 @@ export function StackingCards({ items }: { items: readonly StackItem[] }) {
               )}
             </div>
             {item.photo && (
-              <img src={item.photo} alt={item.title} loading="lazy" className="stack-photo" />
+              <img
+                src={item.photo}
+                alt={item.title}
+                loading="lazy"
+                decoding="async"
+                width={144}
+                height={144}
+                className="stack-photo"
+              />
             )}
           </SpotlightCard>
         </div>

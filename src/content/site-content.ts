@@ -4,29 +4,29 @@ export const TBA = "[TO BE ANNOUNCED]";
 export const homeStory = {
   heroTitle: "HackX. Big ideas start here.",
   heroIntro:
-    "Made by students, for students. Meet builders and founders, and take your idea into the real world.",
-  title: "We stopped waiting for the future. We started building it.",
+    "A student-led community in India connecting young builders with founders to turn early ideas into real-world products.",
+  title: "We stopped waiting for the right room. We built it.",
   chapters: [
     {
       number: "01",
-      title: "An idea. Nowhere to take it.",
-      body: "Everyone tells students to get ready for the future. But having a big idea and finding a place to start are two different things.",
+      title: "An idea with nowhere to take it.",
+      body: "Students are constantly told to prepare for the future, yet few spaces help them take an early concept from a notebook sketch to a working product.",
     },
     {
       number: "02",
-      title: "So we made our own starting point.",
-      body: "HackX brings student builders and founders into one room. A place to meet, try something, and build alongside people who get it.",
+      title: "A community built from the ground up.",
+      body: "HackX brings student innovators, engineers, and startup founders into one room—a focused environment to collaborate, experiment, and ship alongside peers.",
     },
     {
       number: "03",
-      title: "Your idea is part of the next chapter.",
-      body: "Bring it to HackX 1.0. Ten hours to turn what if into something real.",
+      title: "Your idea belongs in the next chapter.",
+      body: "Bring it to HackX 1.0: ten focused hours to turn a bold question into a working prototype.",
     },
   ],
   pillarsTitle: "Meet. Make. Move forward.",
   eventEyebrow: "The next chapter",
-  ctaTitle: "Your idea deserves a first day.",
-  ctaBody: "28 December 2026. Ten hours. Start with HackX 1.0.",
+  ctaTitle: "Every great product starts with day one.",
+  ctaBody: "28 December 2026 · 10 hours in Coimbatore. Begin with HackX 1.0.",
 };
 
 export const registerOptions = [
@@ -46,22 +46,22 @@ export const trackList = [
   {
     title: "AI & Automation",
     icon: "ai",
-    body: "Build smart systems that learn, decide and take repetitive work off people's hands.",
+    body: "Design intelligent systems that learn, reason, and take repetitive work off people's hands.",
   },
   {
     title: "Industry & Supply Chain (Industry 5.0)",
     icon: "industry",
-    body: "Make factories, logistics and supply chains faster, smarter and more human-friendly.",
+    body: "Make factories, logistics, and supply chains faster, smarter, and more human-centric.",
   },
   {
     title: "Climate & Agritech",
     icon: "climate",
-    body: "Solve problems in farming, energy and the environment for a more sustainable future.",
+    body: "Solve real-world challenges in agriculture, clean energy, and environmental sustainability.",
   },
   {
     title: "Open Track",
     icon: "open",
-    body: "Have an idea that doesn't fit above? Build it anyway.",
+    body: "Have an unconventional idea outside these themes? Build and pitch it here.",
   },
 ] as const;
 export const tracks = trackList.map((t) => t.title);
@@ -74,12 +74,18 @@ export const numbers = [
 ];
 
 export const pillars = [
-  { title: "Hackathons", body: "Focused, time-boxed events where students ship working products." },
+  {
+    title: "Hackathons",
+    body: "Focused, time-boxed engineering sprints where student teams take ideas from concept to live demo.",
+  },
   {
     title: "Founder meetups",
-    body: "Small rooms where student builders meet people who have started companies.",
+    body: "Candid sessions where student builders connect directly with founders who have built real companies.",
   },
-  { title: "Builders' network", body: "People who build alongside each other between events." },
+  {
+    title: "Builders' network",
+    body: "An active peer community across campuses in Tamil Nadu that collaborates and ships year-round.",
+  },
 ];
 
 // Sponsors shown in the marquee on the home and HackX 1.0 pages.
@@ -117,11 +123,23 @@ export const hackx1 = {
   prizes: ["Prize split " + TBA, "Total pool ₹4.5 lakhs"],
   rules: ["Team size " + TBA, "Eligibility " + TBA, "Code of conduct " + TBA],
   faq: [
-    ["When is HackX 1.0?", "28 December 2026. It runs for 10 hours, 8:30 AM to 7:30 PM."],
-    ["Where is it?", "The venue is " + TBA + "."],
-    ["Is food provided?", "Yes, food is included."],
-    ["How big is the prize pool?", "₹4.5 lakhs."],
-    ["How do I register?", "Use the register page or message us on WhatsApp."],
+    [
+      "When does HackX 1.0 take place?",
+      "HackX 1.0 takes place on 28 December 2026 and runs for 10 hours, from 8:30 AM to 7:30 PM IST.",
+    ],
+    [
+      "Where is the venue located?",
+      "HackX 1.0 will be hosted in Coimbatore, Tamil Nadu. The exact venue is " + TBA + ".",
+    ],
+    [
+      "Are meals and refreshments provided?",
+      "Yes, meals and refreshments are included for all registered participants.",
+    ],
+    ["What is the total prize pool?", "The total prize pool for HackX 1.0 is ₹4.5 lakhs."],
+    [
+      "How can I register?",
+      "Complete your registration on our Register page, or reach out via WhatsApp for assistance.",
+    ],
   ],
 };
 

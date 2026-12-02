@@ -453,10 +453,12 @@ export async function updateRegistrationStatus(
   const supa = await getSupabaseAdminClient();
   if (supa) {
     try {
-      const updateData: { payment_status: DbRegistration["payment_status"]; transaction_id?: string } =
-        {
-          payment_status: status,
-        };
+      const updateData: {
+        payment_status: DbRegistration["payment_status"];
+        transaction_id?: string;
+      } = {
+        payment_status: status,
+      };
       if (confirmedUtr && confirmedUtr.trim()) {
         updateData.transaction_id = confirmedUtr.trim();
       }

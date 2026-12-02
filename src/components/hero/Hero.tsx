@@ -3,10 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { DecodeText } from "@/components/DecodeText";
 import { homeStory } from "@/content/site-content";
 
-// Start downloading the 3D X as soon as this module loads in the browser, not after hydration.
-const loadScene = () => import("./HeroScene");
-if (typeof window !== "undefined") void loadScene();
-const HeroScene = lazy(loadScene);
+// Lazy-load the 3D scene only on devices that support motion and WebGL smoothly.
+const HeroScene = lazy(() => import("./HeroScene"));
 
 function StaticX() {
   return (

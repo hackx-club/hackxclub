@@ -25,7 +25,7 @@ export const Route = createFileRoute("/events/hackx-1-0")({
         type: "article",
         crumb: "HackX 1.0",
         keywords:
-          "HackX 1.0, Hackathon Coimbatore, Student Hackathon Tamil Nadu, 12 Hour Hackathon, College Hackathons 2026, AI Hackathon India, Tamil Nadu Developer Events, Hackathon Registration, HackX",
+          "HackX 1.0, Hackathon Coimbatore, Student Hackathon Tamil Nadu, 10 Hour Hackathon, College Hackathons 2026, AI Hackathon India, Tamil Nadu Developer Events, Hackathon Registration, HackX",
         jsonLd: [
           {
             "@context": "https://schema.org",
@@ -112,7 +112,7 @@ function EventPage() {
         {/* Call to Actions: Register + Add to Calendar */}
         <div className="mt-8 flex flex-wrap items-center gap-4">
           <Link to="/register" className="btn-silver">
-            Register Now <span className="arrow">→</span>
+            Register your team for HackX 1.0 <span className="arrow">→</span>
           </Link>
           <AddToCalendarButton
             title="HackX 1.0 — 10-Hour Student Hackathon"
@@ -120,6 +120,12 @@ function EventPage() {
             startDate={e.isoDate}
             location="Coimbatore, Tamil Nadu, India"
           />
+          <Link
+            to="/partner"
+            className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            Sponsor or mentor at HackX 1.0
+          </Link>
         </div>
       </Section>
 

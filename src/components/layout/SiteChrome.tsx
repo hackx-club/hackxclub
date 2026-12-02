@@ -114,13 +114,13 @@ export function SiteFooter() {
         <div className="flex flex-col gap-2 text-sm">
           <p className="eyebrow mb-2">Legal</p>
           <Link to="/register" className="text-muted-foreground hover:text-foreground">
-            Register
+            Register for HackX 1.0
           </Link>
           <Link to="/privacy" className="text-muted-foreground hover:text-foreground">
-            Privacy
+            Privacy Policy
           </Link>
           <Link to="/terms" className="text-muted-foreground hover:text-foreground">
-            Terms
+            Terms &amp; Conditions
           </Link>
         </div>
       </div>
@@ -230,7 +230,7 @@ export function CtaBanner({ title, body }: { title: string; body?: string }) {
           Register for HackX 1.0 <span className="arrow">→</span>
         </Link>
         <Link to="/contact" className="btn-ghost">
-          Contact us
+          Contact HackX
         </Link>
       </div>
     </section>
@@ -264,7 +264,15 @@ export function SponsorMarquee() {
               className="sponsor-slot sponsor-logo"
               aria-hidden={repeated}
             >
-              <img src={item.src} alt={repeated ? "" : item.name} className="sponsor-logo-img" />
+              <img
+                src={item.src}
+                alt={repeated ? "" : item.name}
+                loading="lazy"
+                decoding="async"
+                width={693}
+                height={200}
+                className="sponsor-logo-img"
+              />
             </SpotlightCard>
           ) : (
             <SpotlightCard key={`${item.key}-${k}`} className="sponsor-slot" aria-hidden={repeated}>

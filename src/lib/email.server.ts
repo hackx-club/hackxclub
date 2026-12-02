@@ -1,10 +1,6 @@
 import nodemailer from "nodemailer";
 import { site, whatsappUrl } from "@/config/site";
-import {
-  hackx1,
-  socials,
-  TICKET_PRICE_PER_PARTICIPANT_INR,
-} from "@/content/site-content";
+import { hackx1, socials, TICKET_PRICE_PER_PARTICIPANT_INR } from "@/content/site-content";
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => {

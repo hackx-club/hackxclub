@@ -81,7 +81,7 @@ export default function HeroScene() {
     const environment = pmrem.fromScene(studio, 0.05);
     scene.environment = environment.texture;
     pmrem.dispose();
-    const geometry = new RoundedBoxGeometry(0.55, 3.2, 0.55, 6, 0.12);
+    const geometry = new RoundedBoxGeometry(0.55, 3.2, 0.55, 4, 0.12);
     const material = new THREE.MeshPhysicalMaterial({
       color: silver,
       metalness: 1,

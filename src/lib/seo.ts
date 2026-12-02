@@ -45,6 +45,9 @@ export function pageHead(
       { title },
       { name: "description", content: description },
       ...(o.keywords ? [{ name: "keywords", content: o.keywords }] : []),
+      { name: "author", content: site.name },
+      { name: "geo.region", content: "IN-TN" },
+      { name: "geo.placename", content: "Coimbatore, Tamil Nadu, India" },
       {
         name: "robots",
         content:
@@ -57,7 +60,12 @@ export function pageHead(
       { property: "og:url", content: url },
       { property: "og:site_name", content: site.name },
       { property: "og:locale", content: "en_IN" },
-      ...(shareImage ? [{ property: "og:image", content: shareImage }] : []),
+      ...(shareImage
+        ? [
+            { property: "og:image", content: shareImage },
+            { property: "og:image:alt", content: title },
+          ]
+        : []),
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: title },
       { name: "twitter:description", content: description },

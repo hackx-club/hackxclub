@@ -115,7 +115,11 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
 
         // Extract UTR / Transaction ID (only when actually provided by gateway)
         const utr = String(
-          payload.utr || payload.transaction_id || payload.data?.utr || payload.data?.transaction_id || "",
+          payload.utr ||
+            payload.transaction_id ||
+            payload.data?.utr ||
+            payload.data?.transaction_id ||
+            "",
         ).trim();
 
         const amount = Number(payload.amount || payload.data?.amount || 0);

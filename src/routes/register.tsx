@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent, type ChangeEvent } from "react";
 import { z } from "zod";
@@ -19,9 +19,13 @@ export const Route = createFileRoute("/register")({
   head: () =>
     pageHead(
       "/register",
-      "Register for HackX 1.0 | HackX",
-      `Register for HackX 1.0 on 28 December 2026. Secure your ticket for ₹${TICKET_PRICE_PER_PARTICIPANT_INR} per participant.`,
-      { crumb: "Register" },
+      "Register for HackX 1.0 | Student Hackathon in Coimbatore",
+      `Register your team (1–4 members) for HackX 1.0 on 28 December 2026 in Coimbatore, Tamil Nadu. Secure your official entry pass for ₹${TICKET_PRICE_PER_PARTICIPANT_INR} per participant.`,
+      {
+        crumb: "Register",
+        keywords:
+          "HackX 1.0 Registration, Coimbatore Hackathon Ticket, Student Hackathon Registration Tamil Nadu, HackX Entry Pass",
+      },
     ),
   component: RegisterPage,
 });
@@ -576,7 +580,7 @@ function RegisterPage() {
               {/* Identifiable Ticket Code Banner */}
               <div className="my-6 rounded-xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
                 <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Ticket Identifiable ID
+                  Ticket Reference ID
                 </span>
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
                   <span className="font-mono text-2xl font-black tracking-widest text-primary sm:text-3xl">
@@ -722,7 +726,7 @@ function RegisterPage() {
                   onClick={() => window.print()}
                   className="btn-silver flex-1 justify-center py-3.5 text-sm font-medium"
                 >
-                  Print / Save Ticket Pass
+                  Print or Save Ticket
                 </button>
                 <div className="flex-1">{wa}</div>
               </div>
@@ -790,13 +794,13 @@ function RegisterPage() {
                 {/* Primary Registrant Fields */}
                 <div className="grid gap-4">
                   <label className="grid gap-1.5 text-sm font-medium">
-                    Lead Participant / Full Name
+                    Your Name (Team Lead)
                     <input
                       name="name"
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Santhosh Kumar"
+                      placeholder="Your full name"
                       className={field}
                       maxLength={100}
                     />
@@ -806,13 +810,13 @@ function RegisterPage() {
                   </label>
 
                   <label className="grid gap-1.5 text-sm font-medium">
-                    School or College Name
+                    Your School or College
                     <input
                       name="college"
                       type="text"
                       value={college}
                       onChange={(e) => setCollege(e.target.value)}
-                      placeholder="e.g. PSG College of Technology"
+                      placeholder="Your school or college name"
                       className={field}
                       maxLength={150}
                     />
@@ -823,13 +827,13 @@ function RegisterPage() {
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="grid gap-1.5 text-sm font-medium">
-                      Phone Number
+                      Your Phone Number
                       <input
                         name="phone"
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="e.g. 9876543210"
+                        placeholder="Your phone number"
                         className={field}
                       />
                       {errors["phone"] && (
@@ -838,13 +842,13 @@ function RegisterPage() {
                     </label>
 
                     <label className="grid gap-1.5 text-sm font-medium">
-                      Email Address
+                      Your Email Address
                       <input
                         name="email"
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="e.g. developer@hackx.club"
+                        placeholder="Your email address"
                         className={field}
                         maxLength={255}
                       />
@@ -902,7 +906,7 @@ function RegisterPage() {
                             type="text"
                             value={teamMembers[i]}
                             onChange={(e) => handleMemberChange(i, e.target.value)}
-                            placeholder={`e.g. Member ${i + 2} Name`}
+                            placeholder={`Member ${i + 2}'s full name`}
                             className={field}
                             maxLength={100}
                           />
@@ -942,6 +946,25 @@ function RegisterPage() {
                 >
                   Proceed to Checkout · Pay ₹{totalAmount} →
                 </button>
+
+                <p className="text-center text-xs text-muted-foreground">
+                  Review{" "}
+                  <Link
+                    to="/events/hackx-1-0"
+                    className="text-foreground underline underline-offset-4"
+                  >
+                    HackX 1.0 schedule &amp; tracks
+                  </Link>{" "}
+                  · Subject to our{" "}
+                  <Link to="/terms" className="text-foreground underline underline-offset-4">
+                    Terms &amp; Conditions
+                  </Link>{" "}
+                  and{" "}
+                  <Link to="/privacy" className="text-foreground underline underline-offset-4">
+                    Privacy Policy
+                  </Link>
+                  .
+                </p>
 
                 <p className="text-center text-xs text-muted-foreground">or</p>
                 {wa}
@@ -1131,7 +1154,7 @@ function RegisterPage() {
                       type="text"
                       value={transactionId}
                       onChange={(e) => setTransactionId(e.target.value)}
-                      placeholder="e.g. 432109876543 (12-digit UTR)"
+                      placeholder="Your 12-digit UTR or transaction ID"
                       maxLength={32}
                       className={field}
                       required

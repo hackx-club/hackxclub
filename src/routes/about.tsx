@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CtaBanner, PageHeader, Section } from "@/components/layout/SiteChrome";
 import { StackingCards } from "@/components/StackingCards";
 import { mentors, pillars, team } from "@/content/site-content";
@@ -28,17 +28,24 @@ export const Route = createFileRoute("/about")({
   head: () =>
     pageHead(
       "/about",
-      "About HackX | Who We Are",
-      "The story behind HackX, a student and founder tech club in India: our mission, values and team.",
-      { crumb: "About" },
+      "About HackX | Student & Founder Community in Coimbatore, India",
+      "Learn why HackX was founded, how we built a student-led hackathon and founder network in Coimbatore, and meet the team and mentors behind HackX 1.0.",
+      {
+        crumb: "About",
+        keywords:
+          "About HackX, Student Tech Club Coimbatore, Student Hackathon Organizers Tamil Nadu, HackX Founders, Builders Community India",
+      },
     ),
   component: AboutPage,
 });
 
 const values = [
-  ["Ship over polish", "A working thing beats a perfect slide."],
-  ["Build in the open", "Share what you made, and what broke."],
-  ["Show up for each other", "The best teams start as strangers in the same room."],
+  ["Ship over polish", "A working prototype always beats a rehearsed slide deck."],
+  ["Build in the open", "Share what you shipped, what broke, and what you learned along the way."],
+  [
+    "Show up for each other",
+    "The strongest teams often start as strangers meeting in the same room.",
+  ],
 ];
 
 function AboutPage() {
@@ -48,20 +55,31 @@ function AboutPage() {
         eyebrow="About"
         title="We started HackX because we wanted a room full of builders."
       />
-      <Section title="Why HackX exists">
+      <Section title="Why HackX exists & how we built it">
         <div className="max-w-2xl space-y-5 text-lg text-muted-foreground" data-reveal>
           <p>
-            We're students, and we noticed something: everyone tells us to get ready for the future,
-            but almost nothing is built for us to actually start something.
+            Across campuses, students are full of ideas and curiosity—yet traditional college
+            programs stay rooted in theory, corporate startup conferences cater to seasoned
+            professionals, and competitive hackathons can feel closed off to first-time builders.
           </p>
           <p>
-            Startup events are made for adults. Hackathons are made for people who already code.
-            Students with a big idea and nowhere to take it get left out.
+            HackX started in Coimbatore when our founding student team decided to build the
+            launchpad we wished existed. Instead of waiting for an invitation, we designed a
+            student-run organization from the ground up—bringing together operations coordinators,
+            designers, industry mentors, and local sponsors around one clear mission.
           </p>
           <p>
-            So we stopped waiting for someone else to build it. HackX is a club made by students,
-            for students: a place to meet other builders and founders, and to try your idea in the
-            real world.
+            Every part of HackX—from our 10-hour sprint format and real-world tracks to our founder
+            sessions and digital registration platform—was developed in-house by students. Our goal
+            is simple: give every aspiring builder in Tamil Nadu and beyond a welcoming room to test
+            ideas, meet collaborators, and ship working products at{" "}
+            <Link
+              to="/events/hackx-1-0"
+              className="text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              HackX 1.0
+            </Link>
+            .
           </p>
         </div>
       </Section>
