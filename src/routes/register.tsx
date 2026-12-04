@@ -1,4 +1,4 @@
-﻿import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent, type ChangeEvent } from "react";
 import { z } from "zod";
@@ -373,12 +373,12 @@ function RegisterPage() {
   };
 
   const handleRazorpayCheckout = async () => {
-    setError("");
+    setErrors({});
     setLoadingRazorpay(true);
     try {
       const loaded = await loadRazorpayScript();
       if (!loaded) {
-        setError("Unable to load Razorpay Checkout. Please check your connection.");
+        setErrors({ submit: "Unable to load Razorpay Checkout. Please check your connection." });
         return;
       }
 
@@ -391,7 +391,7 @@ function RegisterPage() {
       });
 
       if (!orderRes.ok || !orderRes.orderId) {
-        setError(orderRes.error || "Failed to create Razorpay order.");
+        setErrors({ submit: orderRes.error || "Failed to create Razorpay order." });
         return;
       }
 
@@ -406,7 +406,7 @@ function RegisterPage() {
         amount: orderRes.amountInPaise,
         currency: orderRes.currency,
         name: "HackX Club",
-        description: `${selectedEvent.title} Registration (${ticketCode})`,
+        description: `HackX Registration (${ticketCode})`,
         order_id: orderRes.orderId,
         prefill: {
           name: name.trim(),
@@ -436,14 +436,14 @@ function RegisterPage() {
             setTransactionId(response.razorpay_payment_id);
             setStatusMessage("✓ Razorpay payment verified! Click Complete Registration below.");
           } else {
-            setError(verifyRes.error || "Payment verification failed.");
+            setErrors({ submit: verifyRes.error || "Payment verification failed." });
           }
         },
       });
 
       rzp.open();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Razorpay checkout failed.");
+      setErrors({ submit: err instanceof Error ? err.message : "Razorpay checkout failed." });
     } finally {
       setLoadingRazorpay(false);
     }

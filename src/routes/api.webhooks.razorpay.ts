@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { verifyRazorpayWebhookSignature, type RazorpayWebhookPayload } from "@/lib/razorpay.server";
 import { saveConfirmedPayment, updateRegistrationStatus } from "@/lib/db.server";
 
-export const Route = createFileRoute("/api/webhooks/razorpay")({
+export const Route = createFileRoute("/api/webhooks/razorpay" as never)({
   staticData: { sitemap: false },
   server: {
     handlers: {
