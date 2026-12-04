@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+﻿import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent, type ChangeEvent } from "react";
 import { z } from "zod";
@@ -1226,109 +1226,109 @@ function RegisterPage() {
                       </span>
                     </div>
 
-                  <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                    Scan with Google Pay, PhonePe, Paytm, FamApp, or any UPI app to transfer{" "}
-                    <strong className="text-foreground">
-                      ₹{gatewayOrder?.payableAmount || totalAmount}
-                    </strong>{" "}
-                    directly.
-                  </p>
+                    <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                      Scan with Google Pay, PhonePe, Paytm, FamApp, or any UPI app to transfer{" "}
+                      <strong className="text-foreground">
+                        ₹{gatewayOrder?.payableAmount || totalAmount}
+                      </strong>{" "}
+                      directly.
+                    </p>
 
-                  {/* QR Code Container */}
-                  <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-border/80 bg-background/60 p-4">
-                    {loadingGateway ? (
-                      <div className="flex h-48 w-48 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
-                        <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                        Generating dynamic UPI QR…
-                      </div>
-                    ) : gatewayOrder?.qrUrl ? (
-                      <div className="text-center">
-                        <img
-                          src={gatewayOrder.qrUrl}
-                          alt="FamGateway Dynamic UPI QR Code"
-                          className="mx-auto h-48 w-48 rounded-lg border border-border bg-white p-2 shadow-sm"
-                        />
-                        <span className="mt-2 block font-mono text-[11px] text-muted-foreground">
-                          Order Ref: {gatewayOrder.orderId || ticketCode}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex h-48 w-48 flex-col items-center justify-center text-xs text-muted-foreground">
-                        Scan with your UPI App
-                      </div>
-                    )}
-                  </div>
+                    {/* QR Code Container */}
+                    <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-border/80 bg-background/60 p-4">
+                      {loadingGateway ? (
+                        <div className="flex h-48 w-48 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+                          <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                          Generating dynamic UPI QR…
+                        </div>
+                      ) : gatewayOrder?.qrUrl ? (
+                        <div className="text-center">
+                          <img
+                            src={gatewayOrder.qrUrl}
+                            alt="FamGateway Dynamic UPI QR Code"
+                            className="mx-auto h-48 w-48 rounded-lg border border-border bg-white p-2 shadow-sm"
+                          />
+                          <span className="mt-2 block font-mono text-[11px] text-muted-foreground">
+                            Order Ref: {gatewayOrder.orderId || ticketCode}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex h-48 w-48 flex-col items-center justify-center text-xs text-muted-foreground">
+                          Scan with your UPI App
+                        </div>
+                      )}
+                    </div>
 
-                  {/* 1-Tap Mobile Intent Link */}
-                  {gatewayOrder?.upiIntent && (
-                    <a
-                      href={gatewayOrder.upiIntent}
-                      className="btn-silver mt-3 inline-flex w-full justify-center py-2.5 text-xs font-semibold"
-                    >
-                      📱 Tap here to pay on Mobile UPI (PhonePe / GPay / FamApp)
-                    </a>
-                  )}
-
-                  {/* Hosted Checkout URL if provided */}
-                  {gatewayOrder?.checkoutUrl && (
-                    <div className="mt-2 text-center">
+                    {/* 1-Tap Mobile Intent Link */}
+                    {gatewayOrder?.upiIntent && (
                       <a
-                        href={gatewayOrder.checkoutUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11px] text-primary hover:underline"
+                        href={gatewayOrder.upiIntent}
+                        className="btn-silver mt-3 inline-flex w-full justify-center py-2.5 text-xs font-semibold"
                       >
-                        Open FamGateway hosted checkout page →
+                        📱 Tap here to pay on Mobile UPI (PhonePe / GPay / FamApp)
                       </a>
-                    </div>
-                  )}
-
-                  {/* Manual UPI Backup Box */}
-                  <div className="mt-3 flex items-center justify-between rounded-lg border border-input bg-background/80 px-3.5 py-2">
-                    <div>
-                      <span className="text-[10px] font-medium text-muted-foreground uppercase">
-                        Backup Club UPI ID
-                      </span>
-                      <p className="font-mono text-xs font-bold text-foreground">
-                        clubhackx@gmail.com
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText("clubhackx@gmail.com");
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2000);
-                      }}
-                      className="rounded border border-input px-2 py-1 text-xs font-medium text-foreground hover:bg-accent transition"
-                    >
-                      {copied ? "Copied!" : "Copy UPI"}
-                    </button>
-                  </div>
-
-                  {/* Live Status Check Button */}
-                  <div className="mt-4 border-t border-border/60 pt-3 flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCheckStatus}
-                      disabled={checkingStatus}
-                      className="rounded-lg border border-input bg-secondary px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition cursor-pointer"
-                    >
-                      {checkingStatus ? "Checking status…" : "🔄 Check Live Payment Status"}
-                    </button>
-                    {statusMessage && (
-                      <span
-                        className={`text-xs ${
-                          statusMessage.startsWith("✓")
-                            ? "text-emerald-400 font-semibold"
-                            : "text-amber-300"
-                        }`}
-                      >
-                        {statusMessage}
-                      </span>
                     )}
-                  </div>
-                </SpotlightCard>
+
+                    {/* Hosted Checkout URL if provided */}
+                    {gatewayOrder?.checkoutUrl && (
+                      <div className="mt-2 text-center">
+                        <a
+                          href={gatewayOrder.checkoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] text-primary hover:underline"
+                        >
+                          Open FamGateway hosted checkout page →
+                        </a>
+                      </div>
+                    )}
+
+                    {/* Manual UPI Backup Box */}
+                    <div className="mt-3 flex items-center justify-between rounded-lg border border-input bg-background/80 px-3.5 py-2">
+                      <div>
+                        <span className="text-[10px] font-medium text-muted-foreground uppercase">
+                          Backup Club UPI ID
+                        </span>
+                        <p className="font-mono text-xs font-bold text-foreground">
+                          clubhackx@gmail.com
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText("clubhackx@gmail.com");
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 2000);
+                        }}
+                        className="rounded border border-input px-2 py-1 text-xs font-medium text-foreground hover:bg-accent transition"
+                      >
+                        {copied ? "Copied!" : "Copy UPI"}
+                      </button>
+                    </div>
+
+                    {/* Live Status Check Button */}
+                    <div className="mt-4 border-t border-border/60 pt-3 flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCheckStatus}
+                        disabled={checkingStatus}
+                        className="rounded-lg border border-input bg-secondary px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition cursor-pointer"
+                      >
+                        {checkingStatus ? "Checking status…" : "🔄 Check Live Payment Status"}
+                      </button>
+                      {statusMessage && (
+                        <span
+                          className={`text-xs ${
+                            statusMessage.startsWith("✓")
+                              ? "text-emerald-400 font-semibold"
+                              : "text-amber-300"
+                          }`}
+                        >
+                          {statusMessage}
+                        </span>
+                      )}
+                    </div>
+                  </SpotlightCard>
                 )}
 
                 {/* Payment Verification Form Fields (Required) */}
