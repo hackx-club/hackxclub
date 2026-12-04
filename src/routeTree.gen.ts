@@ -21,6 +21,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as EventsIndexRouteImport } from './routes/events.index'
 import { Route as EventsHackx10RouteImport } from './routes/events.hackx-1-0'
 import { Route as ApiWebhooksFamgatewayRouteImport } from './routes/api.webhooks.famgateway'
+import { Route as ApiWebhooksRazorpayRouteImport } from './routes/api.webhooks.razorpay'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +83,11 @@ const ApiWebhooksFamgatewayRoute = ApiWebhooksFamgatewayRouteImport.update({
   path: '/api/webhooks/famgateway',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksRazorpayRoute = ApiWebhooksRazorpayRouteImport.update({
+  id: '/api/webhooks/razorpay',
+  path: '/api/webhooks/razorpay',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -96,6 +102,7 @@ export interface FileRoutesByFullPath {
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events/': typeof EventsIndexRoute
   '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
+  '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -110,6 +117,7 @@ export interface FileRoutesByTo {
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events': typeof EventsIndexRoute
   '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
+  '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -125,6 +133,7 @@ export interface FileRoutesById {
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events/': typeof EventsIndexRoute
   '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
+  '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -141,6 +150,7 @@ export interface FileRouteTypes {
     | '/events/hackx-1-0'
     | '/events/'
     | '/api/webhooks/famgateway'
+    | '/api/webhooks/razorpay'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -155,6 +165,7 @@ export interface FileRouteTypes {
     | '/events/hackx-1-0'
     | '/events'
     | '/api/webhooks/famgateway'
+    | '/api/webhooks/razorpay'
   id:
     | '__root__'
     | '/'
@@ -169,6 +180,7 @@ export interface FileRouteTypes {
     | '/events/hackx-1-0'
     | '/events/'
     | '/api/webhooks/famgateway'
+    | '/api/webhooks/razorpay'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -184,6 +196,7 @@ export interface RootRouteChildren {
   EventsHackx10Route: typeof EventsHackx10Route
   EventsIndexRoute: typeof EventsIndexRoute
   ApiWebhooksFamgatewayRoute: typeof ApiWebhooksFamgatewayRoute
+  ApiWebhooksRazorpayRoute: typeof ApiWebhooksRazorpayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -272,6 +285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksFamgatewayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/razorpay': {
+      id: '/api/webhooks/razorpay'
+      path: '/api/webhooks/razorpay'
+      fullPath: '/api/webhooks/razorpay'
+      preLoaderRoute: typeof ApiWebhooksRazorpayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -288,6 +308,7 @@ const rootRouteChildren: RootRouteChildren = {
   EventsHackx10Route: EventsHackx10Route,
   EventsIndexRoute: EventsIndexRoute,
   ApiWebhooksFamgatewayRoute: ApiWebhooksFamgatewayRoute,
+  ApiWebhooksRazorpayRoute: ApiWebhooksRazorpayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
