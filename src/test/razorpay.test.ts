@@ -15,10 +15,7 @@ describe("Razorpay Integration & Signature Verification", () => {
     const secret = "test_secret_123";
     const orderId = "order_Test123";
     const paymentId = "pay_Test456";
-    const sig = crypto
-      .createHmac("sha256", secret)
-      .update(`${orderId}|${paymentId}`)
-      .digest("hex");
+    const sig = crypto.createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest("hex");
 
     expect(verifyRazorpayPaymentSignature(orderId, paymentId, sig, secret)).toBe(true);
     expect(verifyRazorpayPaymentSignature(orderId, paymentId, "invalid_sig", secret)).toBe(false);
