@@ -1214,17 +1214,17 @@ function RegisterPage() {
                 {paymentMethod === "famgateway" && (
                   /* FamGateway Dynamic UPI Payment Card */
                   <SpotlightCard className="rounded-xl border border-border p-5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                      <h4 className="text-sm font-semibold text-foreground">
-                        FamGateway Dynamic UPI Payment
-                      </h4>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                        <h4 className="text-sm font-semibold text-foreground">
+                          FamGateway Dynamic UPI Payment
+                        </h4>
+                      </div>
+                      <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                        0% Fees · Instant Settlement
+                      </span>
                     </div>
-                    <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                      0% Fees · Instant Settlement
-                    </span>
-                  </div>
 
                   <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
                     Scan with Google Pay, PhonePe, Paytm, FamApp, or any UPI app to transfer{" "}
