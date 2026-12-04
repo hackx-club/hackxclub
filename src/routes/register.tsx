@@ -120,6 +120,44 @@ export const checkFamGatewayStatusServerFn = createServerFn({ method: "POST" })
     }
   });
 
+export const initiateRazorpayOrderServerFn = createServerFn({ method: "POST" })
+  .validator((d: { amount: number; ticketCode: string; customerName: string }) => d)
+  .handler(async ({ data }) => {
+    const { createRazorpayOrder } = await import("@/lib/razorpay.server");
+    return await createRazorpayOrder({
+      amount: data.amount,
+      receipt: data.ticketCode,
+      notes: {
+        ticket_code: data.ticketCode,
+        customer_name: data.customerName,
+      },
+    });
+  });
+
+export const verifyRazorpayPaymentServerFn = createServerFn({ method: "POST" })
+  .validator(
+    (d: {
+      razorpay_order_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+      amount: number;
+    }) => d,
+  )
+  .handler(async ({ data }) => {
+    const { verifyRazorpayPaymentSignature } = await import("@/lib/razorpay.server");
+    const valid = verifyRazorpayPaymentSignature(
+      data.razorpay_order_id,
+      data.razorpay_payment_id,
+      data.razorpay_signature,
+    );
+    if (!valid) {
+      return { ok: false as const, error: "Invalid Razorpay payment signature." };
+    }
+    const { saveConfirmedPayment } = await import("@/lib/db.server");
+    saveConfirmedPayment(data.razorpay_order_id, data.razorpay_payment_id, data.amount);
+    return { ok: true as const, paymentId: data.razorpay_payment_id };
+  });
+
 export const submitRegistrationServerFn = createServerFn({ method: "POST" })
   .validator((d: RegistrationData) => d)
   .handler(async ({ data }) => {
@@ -316,8 +354,100 @@ function RegisterPage() {
   const [loadingGateway, setLoadingGateway] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"famgateway" | "razorpay">("famgateway");
+  const [loadingRazorpay, setLoadingRazorpay] = useState(false);
 
   const totalAmount = calculateTicketPrice(teamSize);
+
+  const loadRazorpayScript = (): Promise<boolean> => {
+    if (typeof window === "undefined") return Promise.resolve(false);
+    if ((window as unknown as { Razorpay?: unknown }).Razorpay) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  const handleRazorpayCheckout = async () => {
+    setError("");
+    setLoadingRazorpay(true);
+    try {
+      const loaded = await loadRazorpayScript();
+      if (!loaded) {
+        setError("Unable to load Razorpay Checkout. Please check your connection.");
+        return;
+      }
+
+      const orderRes = await initiateRazorpayOrderServerFn({
+        data: {
+          amount: totalAmount,
+          ticketCode,
+          customerName: name.trim(),
+        },
+      });
+
+      if (!orderRes.ok || !orderRes.orderId) {
+        setError(orderRes.error || "Failed to create Razorpay order.");
+        return;
+      }
+
+      const RazorpayCtor = (
+        window as unknown as {
+          Razorpay: new (opts: Record<string, unknown>) => { open: () => void };
+        }
+      ).Razorpay;
+
+      const rzp = new RazorpayCtor({
+        key: orderRes.keyId,
+        amount: orderRes.amountInPaise,
+        currency: orderRes.currency,
+        name: "HackX Club",
+        description: `${selectedEvent.title} Registration (${ticketCode})`,
+        order_id: orderRes.orderId,
+        prefill: {
+          name: name.trim(),
+          email: email.trim(),
+          contact: phone.trim(),
+        },
+        theme: { color: "#10b981" },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          const verifyRes = await verifyRazorpayPaymentServerFn({
+            data: {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              amount: totalAmount,
+            },
+          });
+
+          if (verifyRes.ok) {
+            setGatewayOrder({
+              orderId: response.razorpay_order_id,
+              payableAmount: totalAmount,
+            });
+            setTransactionId(response.razorpay_payment_id);
+            setStatusMessage("✓ Razorpay payment verified! Click Complete Registration below.");
+          } else {
+            setError(verifyRes.error || "Payment verification failed.");
+          }
+        },
+      });
+
+      rzp.open();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Razorpay checkout failed.");
+    } finally {
+      setLoadingRazorpay(false);
+    }
+  };
 
   // Handle member name change
   const handleMemberChange = (index: number, val: string) => {
@@ -1019,8 +1149,71 @@ function RegisterPage() {
                   </div>
                 </div>
 
-                {/* FamGateway Dynamic UPI Payment Card */}
-                <SpotlightCard className="rounded-xl border border-border p-5">
+                {/* Payment Gateway Selector */}
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-background/60 p-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("famgateway")}
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      paymentMethod === "famgateway"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    UPI / FamGateway
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("razorpay")}
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      paymentMethod === "razorpay"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Razorpay (Cards / UPI)
+                  </button>
+                </div>
+
+                {paymentMethod === "razorpay" && (
+                  <SpotlightCard className="rounded-xl border border-border p-5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-sky-400 animate-pulse" />
+                        <h4 className="text-sm font-semibold text-foreground">
+                          Razorpay Secure Checkout
+                        </h4>
+                      </div>
+                      <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                        Cards · UPI · NetBanking
+                      </span>
+                    </div>
+
+                    <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                      Pay <strong className="text-foreground">₹{totalAmount}</strong> securely via
+                      Razorpay. Your payment ID will be auto-filled once verified.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={handleRazorpayCheckout}
+                      disabled={loadingRazorpay}
+                      className="btn-silver mt-4 inline-flex w-full justify-center py-2.5 text-xs font-semibold disabled:opacity-60"
+                    >
+                      {loadingRazorpay
+                        ? "Opening Razorpay Checkout…"
+                        : `Pay ₹${totalAmount} with Razorpay`}
+                    </button>
+
+                    {statusMessage && (
+                      <p className="mt-3 text-xs font-medium text-emerald-400">{statusMessage}</p>
+                    )}
+                  </SpotlightCard>
+                )}
+
+                {paymentMethod === "famgateway" && (
+                  /* FamGateway Dynamic UPI Payment Card */
+                  <SpotlightCard className="rounded-xl border border-border p-5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -1136,6 +1329,7 @@ function RegisterPage() {
                     )}
                   </div>
                 </SpotlightCard>
+                )}
 
                 {/* Payment Verification Form Fields (Required) */}
                 <div className="space-y-4 rounded-xl border border-border/80 bg-card p-5">

@@ -34,7 +34,7 @@ export const registerOptions = [
   { value: "general", label: "No specific event, keep me posted" },
 ];
 
-export const TICKET_PRICE_PER_PARTICIPANT_INR = 1;
+export const TICKET_PRICE_PER_PARTICIPANT_INR = 499;
 
 export function calculateTicketPrice(teamSize: number): number {
   const boundedSize = Math.max(1, Math.min(4, Math.floor(teamSize || 1)));
