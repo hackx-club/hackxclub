@@ -1209,8 +1209,10 @@ function RegisterPage() {
                       <p className="mt-3 text-xs font-medium text-emerald-400">{statusMessage}</p>
                     )}
 
-                    {errors.submit && (
-                      <p className="mt-3 text-xs font-medium text-destructive">{errors.submit}</p>
+                    {errors["submit"] && (
+                      <p className="mt-3 text-xs font-medium text-destructive">
+                        {errors["submit"]}
+                      </p>
                     )}
                   </SpotlightCard>
                 )}
