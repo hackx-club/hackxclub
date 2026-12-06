@@ -24,14 +24,31 @@ export function hasNullByteDeep(value: unknown, depth = 0): boolean {
   return false;
 }
 
+function stripDangerousControlChars(value: string): string {
+  let out = "";
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (
+      code === 0 ||
+      (code >= 1 && code <= 8) ||
+      code === 11 ||
+      code === 12 ||
+      (code >= 14 && code <= 31) ||
+      code === 127
+    ) {
+      continue;
+    }
+    out += value[i];
+  }
+  return out;
+}
+
 /**
  * Strips HTML tags, script/style payloads, null bytes, and dangerous control characters.
  */
 export function sanitizePlainText(input: string, maxLength = 500): string {
   if (!input) return "";
-  let cleaned = input
-    .replace(/\0/g, "")
-    .replace(/[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+  let cleaned = stripDangerousControlChars(input)
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<[^>]+>/g, "")
@@ -259,12 +276,7 @@ function parseImageDimensions(
       while (offset + 9 < buf.length) {
         if (buf[offset] !== 0xff) break;
         const marker = buf[offset + 1]!;
-        if (
-          marker === 0xc0 ||
-          marker === 0xc1 ||
-          marker === 0xc2 ||
-          marker === 0xc3
-        ) {
+        if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2 || marker === 0xc3) {
           return {
             height: buf.readUInt16BE(offset + 5),
             width: buf.readUInt16BE(offset + 7),
@@ -298,7 +310,9 @@ export function validateUploadedImageDataUrl(
     return { valid: false, error: "Invalid file payload (null byte detected)." };
   }
 
-  const match = dataUrl.trim().match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+  const match = dataUrl
+    .trim()
+    .match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
   if (!match) {
     return {
       valid: false,
@@ -308,9 +322,7 @@ export function validateUploadedImageDataUrl(
 
   const rawMime = match[1]!.toLowerCase();
   const normalizedMime = (rawMime === "image/jpg" ? "image/jpeg" : rawMime) as
-    | "image/png"
-    | "image/jpeg"
-    | "image/webp";
+    "image/png" | "image/jpeg" | "image/webp";
   const base64Body = match[2]!.replace(/\s+/g, "");
 
   // Reject oversized base64 before allocating full buffer
@@ -342,10 +354,7 @@ export function validateUploadedImageDataUrl(
     buffer[7] === 0x0a;
 
   const isJpeg =
-    buffer.length >= 3 &&
-    buffer[0] === 0xff &&
-    buffer[1] === 0xd8 &&
-    buffer[2] === 0xff;
+    buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
 
   const isWebp =
     buffer.length >= 12 &&

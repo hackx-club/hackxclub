@@ -1,0 +1,26 @@
+name: Daily Registration Report
+
+on:
+  schedule:
+    # Runs daily at 18:00 UTC (23:30 IST)
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-daily-report:
+    name: Trigger 24h Registration Email Report
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call daily report endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET repository secret is not configured; skipping."
+            exit 0
+          fi
+          TARGET_URL="${SITE_URL:-https://hackxclub-teal.vercel.app}"
+          curl --fail --show-error --silent -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$TARGET_URL/api/cron/daily-report"

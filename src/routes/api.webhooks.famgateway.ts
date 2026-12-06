@@ -148,8 +148,7 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
 
         if (isSuccessful) {
           const eventId = (
-            request.headers.get("x-famgateway-event-id") ||
-            `fam:${orderId}:${utr || rawStatus}`
+            request.headers.get("x-famgateway-event-id") || `fam:${orderId}:${utr || rawStatus}`
           ).trim();
           try {
             const isFirstDelivery = await recordWebhookEventIdempotent({

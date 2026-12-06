@@ -48,19 +48,25 @@ describe("Security Hardening & Malicious Payload Regression Tests", () => {
     };
     expect(contactSchema.strict().safeParse(massAssignContact).success).toBe(false);
 
-    const picked = pickAllowedFields(massAssignReg as Record<string, unknown>, [
-      "name",
-      "email",
-    ] as const);
+    const picked = pickAllowedFields(
+      massAssignReg as Record<string, unknown>,
+      ["name", "email"] as const,
+    );
     expect(picked).toEqual({ name: "Asha Kumar", email: "asha@example.com" });
     expect("payment_status" in picked).toBe(false);
   });
 
   it("enforces required fields and Zod validation constraints", () => {
     expect(registrationSchema.safeParse({ ...validRegistration, name: "" }).success).toBe(false);
-    expect(registrationSchema.safeParse({ ...validRegistration, email: "bad" }).success).toBe(false);
-    expect(registrationSchema.safeParse({ ...validRegistration, phone: "abc" }).success).toBe(false);
-    expect(registrationSchema.safeParse({ ...validRegistration, team_size: 9 }).success).toBe(false);
+    expect(registrationSchema.safeParse({ ...validRegistration, email: "bad" }).success).toBe(
+      false,
+    );
+    expect(registrationSchema.safeParse({ ...validRegistration, phone: "abc" }).success).toBe(
+      false,
+    );
+    expect(registrationSchema.safeParse({ ...validRegistration, team_size: 9 }).success).toBe(
+      false,
+    );
     expect(
       registrationSchema.safeParse({ ...validRegistration, payment_gateway: "evil" }).success,
     ).toBe(false);
@@ -69,9 +75,9 @@ describe("Security Hardening & Malicious Payload Regression Tests", () => {
   it("prevents null byte injection across strings, nested payloads, and files", () => {
     expect(containsNullByte("file.png\0.exe")).toBe(true);
     expect(containsNullByte("ticket%00admin")).toBe(true);
-    expect(
-      hasNullByteDeep({ user: { name: "Asha", notes: ["ok", "bad\u0000payload"] } }),
-    ).toBe(true);
+    expect(hasNullByteDeep({ user: { name: "Asha", notes: ["ok", "bad\u0000payload"] } })).toBe(
+      true,
+    );
     expect(hasNullByteDeep(validRegistration)).toBe(false);
 
     const nullByteImg = `${VALID_1X1_PNG}\0`;
@@ -166,12 +172,12 @@ describe("Security Hardening & Malicious Payload Regression Tests", () => {
       "admin@test.com' UNION SELECT * FROM pg_shadow --",
     ];
     for (const sqli of sqliPayloads) {
-      expect(
-        registrationSchema.safeParse({ ...validRegistration, email: sqli }).success,
-      ).toBe(false);
-      expect(
-        registrationSchema.safeParse({ ...validRegistration, phone: sqli }).success,
-      ).toBe(false);
+      expect(registrationSchema.safeParse({ ...validRegistration, email: sqli }).success).toBe(
+        false,
+      );
+      expect(registrationSchema.safeParse({ ...validRegistration, phone: sqli }).success).toBe(
+        false,
+      );
     }
   });
 });

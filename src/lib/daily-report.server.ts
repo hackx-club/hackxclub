@@ -62,7 +62,8 @@ export function buildDailyReportFromRegistrations(
   let confirmedRevenueInr = 0;
 
   for (const r of registrations) {
-    const gw = r.payment_gateway || (r.transaction_id?.startsWith("pay_") ? "razorpay" : "famgateway");
+    const gw =
+      r.payment_gateway || (r.transaction_id?.startsWith("pay_") ? "razorpay" : "famgateway");
     const amt = Number(r.amount || 0);
     gatewayBreakdown[gw].count += 1;
 
@@ -230,7 +231,9 @@ export function buildDailyReportFromRegistrations(
   };
 }
 
-export async function generateDailyRegistrationReport(windowHours = 24): Promise<DailyReportPayload> {
+export async function generateDailyRegistrationReport(
+  windowHours = 24,
+): Promise<DailyReportPayload> {
   const registrations = await fetchRegistrationsInWindow(windowHours);
   const recipient = (process.env["REPORT_EMAIL_TO"] || DEFAULT_REPORT_RECIPIENT).trim();
   return buildDailyReportFromRegistrations(registrations, windowHours, recipient);

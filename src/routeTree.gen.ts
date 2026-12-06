@@ -20,9 +20,9 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as EventsIndexRouteImport } from './routes/events.index'
 import { Route as EventsHackx10RouteImport } from './routes/events.hackx-1-0'
+import { Route as ApiCronDailyReportRouteImport } from './routes/api.cron.daily-report'
 import { Route as ApiWebhooksFamgatewayRouteImport } from './routes/api.webhooks.famgateway'
 import { Route as ApiWebhooksRazorpayRouteImport } from './routes/api.webhooks.razorpay'
-import { Route as ApiCronDailyReportRouteImport } from './routes/api.cron.daily-report'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -79,6 +79,11 @@ const EventsHackx10Route = EventsHackx10RouteImport.update({
   path: '/events/hackx-1-0',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronDailyReportRoute = ApiCronDailyReportRouteImport.update({
+  id: '/api/cron/daily-report',
+  path: '/api/cron/daily-report',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksFamgatewayRoute = ApiWebhooksFamgatewayRouteImport.update({
   id: '/api/webhooks/famgateway',
   path: '/api/webhooks/famgateway',
@@ -87,11 +92,6 @@ const ApiWebhooksFamgatewayRoute = ApiWebhooksFamgatewayRouteImport.update({
 const ApiWebhooksRazorpayRoute = ApiWebhooksRazorpayRouteImport.update({
   id: '/api/webhooks/razorpay',
   path: '/api/webhooks/razorpay',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCronDailyReportRoute = ApiCronDailyReportRouteImport.update({
-  id: '/api/cron/daily-report',
-  path: '/api/cron/daily-report',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -107,9 +107,9 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events/': typeof EventsIndexRoute
+  '/api/cron/daily-report': typeof ApiCronDailyReportRoute
   '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
   '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
-  '/api/cron/daily-report': typeof ApiCronDailyReportRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -123,9 +123,9 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events': typeof EventsIndexRoute
+  '/api/cron/daily-report': typeof ApiCronDailyReportRoute
   '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
   '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
-  '/api/cron/daily-report': typeof ApiCronDailyReportRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -140,9 +140,9 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/events/hackx-1-0': typeof EventsHackx10Route
   '/events/': typeof EventsIndexRoute
+  '/api/cron/daily-report': typeof ApiCronDailyReportRoute
   '/api/webhooks/famgateway': typeof ApiWebhooksFamgatewayRoute
   '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
-  '/api/cron/daily-report': typeof ApiCronDailyReportRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -158,9 +158,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/events/hackx-1-0'
     | '/events/'
+    | '/api/cron/daily-report'
     | '/api/webhooks/famgateway'
     | '/api/webhooks/razorpay'
-    | '/api/cron/daily-report'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -174,9 +174,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/events/hackx-1-0'
     | '/events'
+    | '/api/cron/daily-report'
     | '/api/webhooks/famgateway'
     | '/api/webhooks/razorpay'
-    | '/api/cron/daily-report'
   id:
     | '__root__'
     | '/'
@@ -190,9 +190,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/events/hackx-1-0'
     | '/events/'
+    | '/api/cron/daily-report'
     | '/api/webhooks/famgateway'
     | '/api/webhooks/razorpay'
-    | '/api/cron/daily-report'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -207,9 +207,9 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   EventsHackx10Route: typeof EventsHackx10Route
   EventsIndexRoute: typeof EventsIndexRoute
+  ApiCronDailyReportRoute: typeof ApiCronDailyReportRoute
   ApiWebhooksFamgatewayRoute: typeof ApiWebhooksFamgatewayRoute
   ApiWebhooksRazorpayRoute: typeof ApiWebhooksRazorpayRoute
-  ApiCronDailyReportRoute: typeof ApiCronDailyReportRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -291,6 +291,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventsHackx10RouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/daily-report': {
+      id: '/api/cron/daily-report'
+      path: '/api/cron/daily-report'
+      fullPath: '/api/cron/daily-report'
+      preLoaderRoute: typeof ApiCronDailyReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/famgateway': {
       id: '/api/webhooks/famgateway'
       path: '/api/webhooks/famgateway'
@@ -303,13 +310,6 @@ declare module '@tanstack/react-router' {
       path: '/api/webhooks/razorpay'
       fullPath: '/api/webhooks/razorpay'
       preLoaderRoute: typeof ApiWebhooksRazorpayRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/cron/daily-report': {
-      id: '/api/cron/daily-report'
-      path: '/api/cron/daily-report'
-      fullPath: '/api/cron/daily-report'
-      preLoaderRoute: typeof ApiCronDailyReportRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -327,9 +327,9 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   EventsHackx10Route: EventsHackx10Route,
   EventsIndexRoute: EventsIndexRoute,
+  ApiCronDailyReportRoute: ApiCronDailyReportRoute,
   ApiWebhooksFamgatewayRoute: ApiWebhooksFamgatewayRoute,
   ApiWebhooksRazorpayRoute: ApiWebhooksRazorpayRoute,
-  ApiCronDailyReportRoute: ApiCronDailyReportRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

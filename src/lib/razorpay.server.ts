@@ -223,7 +223,12 @@ export async function verifyRazorpayPaymentWithApi(params: {
   if (!keyId || !keySecret) {
     return { ok: false, error: "Razorpay credentials are not configured." };
   }
-  if (!params.orderId || !params.paymentId || !Number.isFinite(expectedPaise) || expectedPaise <= 0) {
+  if (
+    !params.orderId ||
+    !params.paymentId ||
+    !Number.isFinite(expectedPaise) ||
+    expectedPaise <= 0
+  ) {
     return { ok: false, error: "Invalid Razorpay payment verification parameters." };
   }
 

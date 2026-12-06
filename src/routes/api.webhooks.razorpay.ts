@@ -81,8 +81,7 @@ export const Route = createFileRoute("/api/webhooks/razorpay")({
 
         if (isSuccessful) {
           const eventId = (
-            request.headers.get("x-razorpay-event-id") ||
-            `rzp:${event}:${orderId}:${paymentId}`
+            request.headers.get("x-razorpay-event-id") || `rzp:${event}:${orderId}:${paymentId}`
           ).trim();
           try {
             const isFirstDelivery = await recordWebhookEventIdempotent({

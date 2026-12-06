@@ -9,13 +9,10 @@ const { mockPgSql } = vi.hoisted(() => {
 
 vi.mock("postgres", () => ({
   default: vi.fn(() => {
-    const sqlFn = Object.assign(
-      (...args: unknown[]) => mockPgSql(...args),
-      {
-        begin: async (cb: (tx: unknown) => Promise<unknown>) => cb(sqlFn),
-        end: vi.fn(async () => {}),
-      },
-    );
+    const sqlFn = Object.assign((...args: unknown[]) => mockPgSql(...args), {
+      begin: async (cb: (tx: unknown) => Promise<unknown>) => cb(sqlFn),
+      end: vi.fn(async () => {}),
+    });
     return sqlFn;
   }),
 }));

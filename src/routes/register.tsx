@@ -219,12 +219,8 @@ export const verifyRazorpayPaymentServerFn = createServerFn({ method: "POST" })
 export const submitRegistrationServerFn = createServerFn({ method: "POST" })
   .validator((d: RegistrationData) => d)
   .handler(async ({ data }) => {
-    const {
-      hasNullByteDeep,
-      pickAllowedFields,
-      sanitizeErrorMessage,
-      sanitizePlainText,
-    } = await import("@/lib/security.server");
+    const { hasNullByteDeep, pickAllowedFields, sanitizeErrorMessage, sanitizePlainText } =
+      await import("@/lib/security.server");
 
     if (hasNullByteDeep(data)) {
       return { ok: false, error: "Invalid characters detected in registration payload." };
@@ -302,7 +298,9 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
     if (!ocrResult.fileValid) {
       return {
         ok: false,
-        error: ocrResult.error || "Please upload a valid PNG, JPG, or WEBP payment screenshot (max 5MB).",
+        error:
+          ocrResult.error ||
+          "Please upload a valid PNG, JPG, or WEBP payment screenshot (max 5MB).",
       };
     }
 
@@ -686,7 +684,9 @@ function RegisterPage() {
       ).Razorpay;
 
       if (!RazorpayCtor) {
-        setErrors({ submit: "Razorpay Checkout failed to initialize. Please refresh and try again." });
+        setErrors({
+          submit: "Razorpay Checkout failed to initialize. Please refresh and try again.",
+        });
         return;
       }
 
@@ -1620,7 +1620,9 @@ function RegisterPage() {
                         type="button"
                         onClick={() => {
                           try {
-                            void navigator.clipboard?.writeText("clubhackx@gmail.com")?.catch(() => {});
+                            void navigator.clipboard
+                              ?.writeText("clubhackx@gmail.com")
+                              ?.catch(() => {});
                             setCopied(true);
                             setTimeout(() => setCopied(false), 2000);
                           } catch {

@@ -10,13 +10,10 @@ const { mockPgSql } = vi.hoisted(() => {
 
 vi.mock("postgres", () => ({
   default: vi.fn(() => {
-    const sqlFn = Object.assign(
-      (...args: unknown[]) => mockPgSql(...args),
-      {
-        begin: async (cb: (tx: unknown) => Promise<unknown>) => cb(sqlFn),
-        end: vi.fn(async () => {}),
-      },
-    );
+    const sqlFn = Object.assign((...args: unknown[]) => mockPgSql(...args), {
+      begin: async (cb: (tx: unknown) => Promise<unknown>) => cb(sqlFn),
+      end: vi.fn(async () => {}),
+    });
     return sqlFn;
   }),
 }));
@@ -156,7 +153,7 @@ describe("Payment Screenshot OCR, Gateway Tracking & 24h Daily Report", () => {
     const sampleRegs: DbRegistration[] = [
       {
         id: "r1",
-        name: "=HYPERLINK(\"evil\")",
+        name: '=HYPERLINK("evil")',
         college: "KCT",
         phone: "9876543210",
         email: "user@example.com",

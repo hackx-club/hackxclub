@@ -394,8 +394,9 @@ export async function executeBatch<T extends readonly unknown[]>(
   if (!pool) return null;
 
   await ensurePostgresSchema(pool);
-  return timedQuery(`batch:${label}`, () =>
-    Promise.all(tasks.map((task) => task(pool))) as unknown as Promise<T>,
+  return timedQuery(
+    `batch:${label}`,
+    () => Promise.all(tasks.map((task) => task(pool))) as unknown as Promise<T>,
   );
 }
 
@@ -619,7 +620,9 @@ export async function refreshRegistrationStatsView(concurrent = true): Promise<b
       if (concurrent) {
         try {
           await pool`REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_registration_stats;`;
-          await pool`REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_gateway_stats;`.catch(() => {});
+          await pool`REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_gateway_stats;`.catch(
+            () => {},
+          );
           return;
         } catch {
           // Concurrent refresh requires populated view / unique index; fall back once
@@ -655,8 +658,10 @@ export async function recordPaymentConfirmation(params: {
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      await timedQuery("payment_confirmations.upsert", () =>
-        pool`
+      await timedQuery(
+        "payment_confirmations.upsert",
+        () =>
+          pool`
           INSERT INTO public.payment_confirmations (order_id, payment_ref, gateway, amount, status, raw_event_id)
           VALUES (
             ${cleanOrderId},
@@ -697,8 +702,10 @@ export async function checkPaymentConfirmation(params: {
   if (pool && (cleanOrder || cleanRef)) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("payment_confirmations.lookup", () =>
-        pool`
+      const rows = await timedQuery(
+        "payment_confirmations.lookup",
+        () =>
+          pool`
           SELECT order_id, payment_ref, gateway, amount, status
           FROM public.payment_confirmations
           WHERE status = 'confirmed'
@@ -753,8 +760,10 @@ export async function recordWebhookEventIdempotent(params: {
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("webhook_events.dedup", () =>
-        pool`
+      const rows = await timedQuery(
+        "webhook_events.dedup",
+        () =>
+          pool`
           INSERT INTO public.webhook_events (event_id, gateway, event_type, order_id)
           VALUES (${cleanEventId}, ${params.gateway}, ${params.eventType}, ${params.orderId || null})
           ON CONFLICT (event_id) DO NOTHING
@@ -803,8 +812,10 @@ export async function checkUtrAlreadyUsed(
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("registrations.check_utr", () =>
-        pool`
+      const rows = await timedQuery(
+        "registrations.check_utr",
+        () =>
+          pool`
           SELECT id, ticket_code FROM public.registrations
           WHERE LOWER(TRIM(transaction_id)) = ${cleanUtr}
             AND (${excludeTicketCode ? pool`ticket_code IS DISTINCT FROM ${excludeTicketCode}` : pool`true`})
@@ -840,7 +851,9 @@ export async function checkUtrAlreadyUsed(
 }
 
 function inferGateway(r: Record<string, unknown>, loc?: DbRegistration): PaymentGatewayType {
-  const explicit = String(r["payment_gateway"] || loc?.payment_gateway || "").trim().toLowerCase();
+  const explicit = String(r["payment_gateway"] || loc?.payment_gateway || "")
+    .trim()
+    .toLowerCase();
   if (explicit === "razorpay" || explicit === "famgateway" || explicit === "manual") {
     return explicit;
   }
@@ -883,7 +896,7 @@ function mapPgRegistrationRow(
       ? String(r["payment_screenshot"] || loc?.payment_screenshot || "")
       : "",
     has_screenshot: hasScreenshot,
-    ocr_status: ((r["ocr_status"] || loc?.ocr_status || "unverified") as OcrStatusType),
+    ocr_status: (r["ocr_status"] || loc?.ocr_status || "unverified") as OcrStatusType,
     ocr_notes: String(r["ocr_notes"] || loc?.ocr_notes || ""),
     payment_status:
       (r["payment_status"] as DbRegistration["payment_status"]) || "pending_verification",
@@ -903,8 +916,10 @@ export async function findExistingRegistration(params: {
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("registrations.find_existing", () =>
-        pool`
+      const rows = await timedQuery(
+        "registrations.find_existing",
+        () =>
+          pool`
           SELECT id, name, college, phone, email, team_size, track, event_slug,
                  COALESCE(ticket_code, '') AS ticket_code,
                  COALESCE(team_members, '') AS team_members,
@@ -1006,7 +1021,11 @@ export async function insertRegistrationRecord(
         `;
 
         if (reg.payment_status === "confirmed" && (reg.famgateway_order_id || reg.transaction_id)) {
-          const orderKey = (reg.famgateway_order_id || reg.ticket_code || reg.transaction_id).trim();
+          const orderKey = (
+            reg.famgateway_order_id ||
+            reg.ticket_code ||
+            reg.transaction_id
+          ).trim();
           await tx`
             INSERT INTO public.payment_confirmations (order_id, payment_ref, gateway, amount, status)
             VALUES (
@@ -1374,8 +1393,10 @@ export async function fetchRegistrationScreenshotById(id: string): Promise<strin
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("registrations.fetch_screenshot", () =>
-        pool`
+      const rows = await timedQuery(
+        "registrations.fetch_screenshot",
+        () =>
+          pool`
           SELECT payment_screenshot
           FROM public.registrations
           WHERE id::text = ${id}
@@ -1467,7 +1488,11 @@ export async function fetchRegistrationsCursorPage(opts?: {
   const limit = Math.max(1, Math.min(200, opts?.limit ?? 50));
   const includeScreenshots = opts?.includeScreenshots ?? false;
   const statusFilter =
-    opts?.status === "pending" ? "pending_verification" : opts?.status && opts.status !== "all" ? opts.status : null;
+    opts?.status === "pending"
+      ? "pending_verification"
+      : opts?.status && opts.status !== "all"
+        ? opts.status
+        : null;
   const trackFilter = opts?.track && opts.track !== "all" ? opts.track : null;
   const gatewayFilter = opts?.gateway && opts.gateway !== "all" ? opts.gateway : null;
   const searchTerm = opts?.search?.trim() ? `%${opts.search.trim()}%` : null;
@@ -1476,8 +1501,10 @@ export async function fetchRegistrationsCursorPage(opts?: {
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("registrations.cursor_page", () =>
-        pool`
+      const rows = await timedQuery(
+        "registrations.cursor_page",
+        () =>
+          pool`
           SELECT id, name, college, phone, email, team_size, track, event_slug,
                  COALESCE(ticket_code, '') AS ticket_code,
                  COALESCE(team_members, '') AS team_members,
@@ -1569,7 +1596,11 @@ export async function fetchRegistrationsOffsetPage(opts?: {
   const offset = (page - 1) * pageSize;
   const includeScreenshots = opts?.includeScreenshots ?? false;
   const statusFilter =
-    opts?.status === "pending" ? "pending_verification" : opts?.status && opts.status !== "all" ? opts.status : null;
+    opts?.status === "pending"
+      ? "pending_verification"
+      : opts?.status && opts.status !== "all"
+        ? opts.status
+        : null;
   const trackFilter = opts?.track && opts.track !== "all" ? opts.track : null;
   const searchTerm = opts?.search?.trim() ? `%${opts.search.trim()}%` : null;
 
@@ -1577,8 +1608,10 @@ export async function fetchRegistrationsOffsetPage(opts?: {
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("registrations.offset_page", () =>
-        pool`
+      const rows = await timedQuery(
+        "registrations.offset_page",
+        () =>
+          pool`
           SELECT id, name, college, phone, email, team_size, track, event_slug,
                  COALESCE(ticket_code, '') AS ticket_code,
                  COALESCE(team_members, '') AS team_members,
@@ -1648,15 +1681,19 @@ export async function getRegistrationAggregateStats(): Promise<RegistrationStats
     try {
       await ensurePostgresSchema(pool);
       const [mvRows, gwMvRows] = await Promise.all([
-        timedQuery("stats.materialized_view", () =>
-          pool`
+        timedQuery(
+          "stats.materialized_view",
+          () =>
+            pool`
             SELECT track, total_count, confirmed_count, pending_count, rejected_count,
                    confirmed_revenue, total_participants
             FROM public.mv_registration_stats;
           `,
         ),
-        timedQuery("stats.gateway_materialized_view", () =>
-          pool`
+        timedQuery(
+          "stats.gateway_materialized_view",
+          () =>
+            pool`
             SELECT payment_gateway, total_count, confirmed_count, pending_count,
                    confirmed_revenue, total_amount
             FROM public.mv_gateway_stats;
@@ -1728,8 +1765,10 @@ export async function getRegistrationAggregateStats(): Promise<RegistrationStats
 
       // Single-pass FILTER aggregate fallback if MV has not been refreshed yet
       const [aggRows, gwRows] = await Promise.all([
-        timedQuery("stats.single_pass_aggregate", () =>
-          pool`
+        timedQuery(
+          "stats.single_pass_aggregate",
+          () =>
+            pool`
             SELECT
               COUNT(*)::int AS total_count,
               COUNT(*) FILTER (WHERE payment_status = 'confirmed')::int AS confirmed_count,
@@ -1740,8 +1779,10 @@ export async function getRegistrationAggregateStats(): Promise<RegistrationStats
             FROM public.registrations;
           `,
         ),
-        timedQuery("stats.gateway_aggregate", () =>
-          pool`
+        timedQuery(
+          "stats.gateway_aggregate",
+          () =>
+            pool`
             SELECT
               COALESCE(NULLIF(TRIM(payment_gateway), ''), 'famgateway') AS payment_gateway,
               COUNT(*)::int AS total_count,
@@ -1866,8 +1907,10 @@ export async function insertContactMessage(data: {
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      await timedQuery("contact_messages.insert", () =>
-        pool`
+      await timedQuery(
+        "contact_messages.insert",
+        () =>
+          pool`
           INSERT INTO public.contact_messages (name, email, message)
           VALUES (${data.name}, ${data.email}, ${data.message});
         `,
@@ -1916,8 +1959,10 @@ export async function fetchContactMessagesPage(opts?: {
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("contact_messages.cursor_page", () =>
-        pool`
+      const rows = await timedQuery(
+        "contact_messages.cursor_page",
+        () =>
+          pool`
           SELECT id, name, email, message, created_at
           FROM public.contact_messages
           WHERE (${
@@ -2015,8 +2060,10 @@ export async function fetchRegistrationsInWindow(hours = 24): Promise<DbRegistra
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("registrations.window_24h", () =>
-        pool`
+      const rows = await timedQuery(
+        "registrations.window_24h",
+        () =>
+          pool`
           SELECT id, name, college, phone, email, team_size, track, event_slug,
                  COALESCE(ticket_code, '') AS ticket_code,
                  COALESCE(team_members, '') AS team_members,
@@ -2069,8 +2116,10 @@ export async function fetchAllRegistrationsWithMeta(opts?: {
   if (pool) {
     try {
       await ensurePostgresSchema(pool);
-      const rows = await timedQuery("registrations.fetch_all", () =>
-        pool`
+      const rows = await timedQuery(
+        "registrations.fetch_all",
+        () =>
+          pool`
           SELECT id, name, college, phone, email, team_size, track, event_slug,
                  COALESCE(ticket_code, '') as ticket_code,
                  COALESCE(team_members, '') as team_members,

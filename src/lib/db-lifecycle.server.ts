@@ -151,8 +151,10 @@ export async function getIndexUsageStats(): Promise<{
 
   try {
     await ensurePostgresSchema(pool);
-    const rows = await timedQuery("monitor.index_usage", () =>
-      pool`
+    const rows = await timedQuery(
+      "monitor.index_usage",
+      () =>
+        pool`
         SELECT
           relname AS table_name,
           indexrelname AS index_name,
@@ -277,8 +279,10 @@ export async function runDatabaseMaintenance(opts?: {
       ? await refreshRegistrationStatsView(true)
       : false;
 
-    const prunedRows = await timedQuery("maintenance.prune_webhook_events", () =>
-      pool`
+    const prunedRows = await timedQuery(
+      "maintenance.prune_webhook_events",
+      () =>
+        pool`
         DELETE FROM public.webhook_events
         WHERE processed_at < now() - (${retentionDays} * interval '1 day')
         RETURNING event_id;

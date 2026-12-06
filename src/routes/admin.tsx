@@ -688,7 +688,9 @@ function AdminPage() {
     const rows = registrations.map((r) => [
       safeCell(r.ticket_code),
       safeCell(r.payment_status || "pending_verification"),
-      safeCell(r.payment_gateway || (r.transaction_id?.startsWith("pay_") ? "razorpay" : "famgateway")),
+      safeCell(
+        r.payment_gateway || (r.transaction_id?.startsWith("pay_") ? "razorpay" : "famgateway"),
+      ),
       safeCell(r.ocr_status || "unverified"),
       safeCell(r.name),
       safeCell(r.team_members),
@@ -759,6 +761,70 @@ function AdminPage() {
       );
     });
   }, [messages, searchQuery]);
+
+  const gatewayBreakdown = useMemo(() => {
+    if (aggregateStats?.byGateway && aggregateStats.byGateway.length > 0) {
+      const fam = aggregateStats.byGateway.find((g) => g.gateway === "famgateway");
+      const rzp = aggregateStats.byGateway.find((g) => g.gateway === "razorpay");
+      return {
+        famCount: fam?.totalCount ?? 0,
+        famConfirmed: fam?.confirmedCount ?? 0,
+        famRevenue: fam?.confirmedRevenue ?? 0,
+        rzpCount: rzp?.totalCount ?? 0,
+        rzpConfirmed: rzp?.confirmedCount ?? 0,
+        rzpRevenue: rzp?.confirmedRevenue ?? 0,
+      };
+    }
+    let famCount = 0,
+      famConfirmed = 0,
+      famRevenue = 0,
+      rzpCount = 0,
+      rzpConfirmed = 0,
+      rzpRevenue = 0;
+    for (const r of registrations) {
+      const gw =
+        r.payment_gateway ||
+        (r.transaction_id?.startsWith("pay_") || r.famgateway_order_id?.startsWith("order_")
+          ? "razorpay"
+          : "famgateway");
+      const amt = Number(r.amount || r.team_size * TICKET_PRICE_PER_PARTICIPANT_INR);
+      if (gw === "razorpay") {
+        rzpCount++;
+        if (r.payment_status === "confirmed") {
+          rzpConfirmed++;
+          rzpRevenue += amt;
+        }
+      } else {
+        famCount++;
+        if (r.payment_status === "confirmed") {
+          famConfirmed++;
+          famRevenue += amt;
+        }
+      }
+    }
+    return { famCount, famConfirmed, famRevenue, rzpCount, rzpConfirmed, rzpRevenue };
+  }, [aggregateStats, registrations]);
+
+  const trackBreakdown = useMemo(() => {
+    if (aggregateStats?.byTrack && aggregateStats.byTrack.length > 0) {
+      return aggregateStats.byTrack;
+    }
+    const map = new Map<
+      string,
+      { track: string; totalCount: number; confirmedCount: number; revenue: number }
+    >();
+    for (const r of registrations) {
+      const key = r.track || "General";
+      const cur = map.get(key) || { track: key, totalCount: 0, confirmedCount: 0, revenue: 0 };
+      cur.totalCount++;
+      if (r.payment_status === "confirmed") {
+        cur.confirmedCount++;
+        cur.revenue += Number(r.amount || r.team_size * TICKET_PRICE_PER_PARTICIPANT_INR);
+      }
+      map.set(key, cur);
+    }
+    return Array.from(map.values());
+  }, [aggregateStats, registrations]);
 
   // LOGIN SCREEN
   if (!authed) {
@@ -837,70 +903,6 @@ function AdminPage() {
     registrations
       .filter((r) => r.payment_status === "confirmed")
       .reduce((acc, r) => acc + (r.amount || r.team_size * TICKET_PRICE_PER_PARTICIPANT_INR), 0);
-
-  const gatewayBreakdown = useMemo(() => {
-    if (aggregateStats?.byGateway && aggregateStats.byGateway.length > 0) {
-      const fam = aggregateStats.byGateway.find((g) => g.gateway === "famgateway");
-      const rzp = aggregateStats.byGateway.find((g) => g.gateway === "razorpay");
-      return {
-        famCount: fam?.totalCount ?? 0,
-        famConfirmed: fam?.confirmedCount ?? 0,
-        famRevenue: fam?.confirmedRevenue ?? 0,
-        rzpCount: rzp?.totalCount ?? 0,
-        rzpConfirmed: rzp?.confirmedCount ?? 0,
-        rzpRevenue: rzp?.confirmedRevenue ?? 0,
-      };
-    }
-    let famCount = 0,
-      famConfirmed = 0,
-      famRevenue = 0,
-      rzpCount = 0,
-      rzpConfirmed = 0,
-      rzpRevenue = 0;
-    for (const r of registrations) {
-      const gw =
-        r.payment_gateway ||
-        (r.transaction_id?.startsWith("pay_") || r.famgateway_order_id?.startsWith("order_")
-          ? "razorpay"
-          : "famgateway");
-      const amt = Number(r.amount || r.team_size * TICKET_PRICE_PER_PARTICIPANT_INR);
-      if (gw === "razorpay") {
-        rzpCount++;
-        if (r.payment_status === "confirmed") {
-          rzpConfirmed++;
-          rzpRevenue += amt;
-        }
-      } else {
-        famCount++;
-        if (r.payment_status === "confirmed") {
-          famConfirmed++;
-          famRevenue += amt;
-        }
-      }
-    }
-    return { famCount, famConfirmed, famRevenue, rzpCount, rzpConfirmed, rzpRevenue };
-  }, [aggregateStats, registrations]);
-
-  const trackBreakdown = useMemo(() => {
-    if (aggregateStats?.byTrack && aggregateStats.byTrack.length > 0) {
-      return aggregateStats.byTrack;
-    }
-    const map = new Map<
-      string,
-      { track: string; totalCount: number; confirmedCount: number; revenue: number }
-    >();
-    for (const r of registrations) {
-      const key = r.track || "General";
-      const cur = map.get(key) || { track: key, totalCount: 0, confirmedCount: 0, revenue: 0 };
-      cur.totalCount++;
-      if (r.payment_status === "confirmed") {
-        cur.confirmedCount++;
-        cur.revenue += Number(r.amount || r.team_size * TICKET_PRICE_PER_PARTICIPANT_INR);
-      }
-      map.set(key, cur);
-    }
-    return Array.from(map.values());
-  }, [aggregateStats, registrations]);
 
   // AUTHENTICATED DASHBOARD
   return (
@@ -1288,254 +1290,254 @@ function AdminPage() {
                       />
                     </th>
                     <th className="px-4 py-3">Ticket ID</th>
-                  <th className="px-4 py-3">Participant</th>
-                  <th className="px-4 py-3">Contact</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Gateway &amp; OCR</th>
-                  <th className="px-4 py-3">Payment Status</th>
-                  <th className="px-4 py-3">UTR / Transaction ID</th>
-                  <th className="px-4 py-3">Admin Actions</th>
-                  <th className="px-4 py-3">Track</th>
-                  <th className="px-4 py-3">Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {filteredRegistrations.map((r) => {
-                  let parsedMembers: string[] = [];
-                  if (r.team_members) {
-                    try {
-                      parsedMembers = JSON.parse(r.team_members);
-                    } catch {
-                      parsedMembers = [];
+                    <th className="px-4 py-3">Participant</th>
+                    <th className="px-4 py-3">Contact</th>
+                    <th className="px-4 py-3">Amount</th>
+                    <th className="px-4 py-3">Gateway &amp; OCR</th>
+                    <th className="px-4 py-3">Payment Status</th>
+                    <th className="px-4 py-3">UTR / Transaction ID</th>
+                    <th className="px-4 py-3">Admin Actions</th>
+                    <th className="px-4 py-3">Track</th>
+                    <th className="px-4 py-3">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {filteredRegistrations.map((r) => {
+                    let parsedMembers: string[] = [];
+                    if (r.team_members) {
+                      try {
+                        parsedMembers = JSON.parse(r.team_members);
+                      } catch {
+                        parsedMembers = [];
+                      }
                     }
-                  }
 
-                  const isPending = r.payment_status === "pending_verification";
-                  const isConfirmed = r.payment_status === "confirmed";
-                  const isRejected = r.payment_status === "rejected";
+                    const isPending = r.payment_status === "pending_verification";
+                    const isConfirmed = r.payment_status === "confirmed";
+                    const isRejected = r.payment_status === "rejected";
 
-                  return (
-                    <tr key={r.id} className="hover:bg-muted/20 transition-colors">
-                      <td className="px-3 py-3">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${r.ticket_code || r.name}`}
-                          checked={selectedIds.includes(r.id)}
-                          onChange={(e) => {
-                            setSelectedIds((prev) =>
-                              e.target.checked
-                                ? [...prev, r.id]
-                                : prev.filter((id) => id !== r.id),
-                            );
-                          }}
-                        />
-                      </td>
-                      {/* Ticket ID */}
-                      <td className="px-4 py-3 font-mono text-xs">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-primary">
-                            {r.ticket_code || "HX-PENDING"}
-                          </span>
-                          {r.ticket_code && (
-                            <button
-                              type="button"
-                              onClick={() => copyText(r.ticket_code, `tc_${r.id}`)}
-                              className="text-[10px] text-muted-foreground hover:text-foreground"
-                              title="Copy Ticket ID"
-                            >
-                              {copiedId === `tc_${r.id}` ? "✓" : "📋"}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Participant Details */}
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-foreground">{r.name}</div>
-                        <div className="text-xs text-muted-foreground">{r.college}</div>
-                        {parsedMembers.length > 0 && (
-                          <div className="mt-0.5 text-[11px] text-muted-foreground">
-                            +{parsedMembers.join(", ")}
+                    return (
+                      <tr key={r.id} className="hover:bg-muted/20 transition-colors">
+                        <td className="px-3 py-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${r.ticket_code || r.name}`}
+                            checked={selectedIds.includes(r.id)}
+                            onChange={(e) => {
+                              setSelectedIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, r.id]
+                                  : prev.filter((id) => id !== r.id),
+                              );
+                            }}
+                          />
+                        </td>
+                        {/* Ticket ID */}
+                        <td className="px-4 py-3 font-mono text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-primary">
+                              {r.ticket_code || "HX-PENDING"}
+                            </span>
+                            {r.ticket_code && (
+                              <button
+                                type="button"
+                                onClick={() => copyText(r.ticket_code, `tc_${r.id}`)}
+                                className="text-[10px] text-muted-foreground hover:text-foreground"
+                                title="Copy Ticket ID"
+                              >
+                                {copiedId === `tc_${r.id}` ? "✓" : "📋"}
+                              </button>
+                            )}
                           </div>
-                        )}
-                      </td>
+                        </td>
 
-                      {/* Contact */}
-                      <td className="px-4 py-3 text-xs">
-                        <div>{r.email}</div>
-                        <div className="font-mono text-muted-foreground">{r.phone}</div>
-                      </td>
+                        {/* Participant Details */}
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-foreground">{r.name}</div>
+                          <div className="text-xs text-muted-foreground">{r.college}</div>
+                          {parsedMembers.length > 0 && (
+                            <div className="mt-0.5 text-[11px] text-muted-foreground">
+                              +{parsedMembers.join(", ")}
+                            </div>
+                          )}
+                        </td>
 
-                      {/* Amount & Team Size */}
-                      <td className="px-4 py-3 text-xs">
-                        <div className="font-bold text-emerald-400">
-                          ₹{r.amount ?? r.team_size * TICKET_PRICE_PER_PARTICIPANT_INR}
-                        </div>
-                        <span className="text-[10px] text-muted-foreground">
-                          {r.team_size} {r.team_size === 1 ? "pers" : "members"}
-                        </span>
-                      </td>
+                        {/* Contact */}
+                        <td className="px-4 py-3 text-xs">
+                          <div>{r.email}</div>
+                          <div className="font-mono text-muted-foreground">{r.phone}</div>
+                        </td>
 
-                      {/* Gateway & OCR Validation Badge */}
-                      <td className="px-4 py-3 text-xs">
-                        {(() => {
-                          const gw =
-                            r.payment_gateway ||
-                            (r.transaction_id?.startsWith("pay_") ||
-                            r.famgateway_order_id?.startsWith("order_")
-                              ? "razorpay"
-                              : "famgateway");
-                          return (
+                        {/* Amount & Team Size */}
+                        <td className="px-4 py-3 text-xs">
+                          <div className="font-bold text-emerald-400">
+                            ₹{r.amount ?? r.team_size * TICKET_PRICE_PER_PARTICIPANT_INR}
+                          </div>
+                          <span className="text-[10px] text-muted-foreground">
+                            {r.team_size} {r.team_size === 1 ? "pers" : "members"}
+                          </span>
+                        </td>
+
+                        {/* Gateway & OCR Validation Badge */}
+                        <td className="px-4 py-3 text-xs">
+                          {(() => {
+                            const gw =
+                              r.payment_gateway ||
+                              (r.transaction_id?.startsWith("pay_") ||
+                              r.famgateway_order_id?.startsWith("order_")
+                                ? "razorpay"
+                                : "famgateway");
+                            return (
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                                  gw === "razorpay"
+                                    ? "border-sky-500/30 bg-sky-500/10 text-sky-400"
+                                    : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                                }`}
+                              >
+                                {gw}
+                              </span>
+                            );
+                          })()}
+                          <div className="mt-1">
                             <span
-                              className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                                gw === "razorpay"
-                                  ? "border-sky-500/30 bg-sky-500/10 text-sky-400"
-                                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                              title={r.ocr_notes || ""}
+                              className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                r.ocr_status === "verified"
+                                  ? "bg-emerald-500/10 text-emerald-400"
+                                  : r.ocr_status === "review_needed"
+                                    ? "bg-amber-500/10 text-amber-300"
+                                    : "bg-muted text-muted-foreground"
                               }`}
                             >
-                              {gw}
-                            </span>
-                          );
-                        })()}
-                        <div className="mt-1">
-                          <span
-                            title={r.ocr_notes || ""}
-                            className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                              r.ocr_status === "verified"
-                                ? "bg-emerald-500/10 text-emerald-400"
+                              {r.ocr_status === "verified"
+                                ? "OCR Verified"
                                 : r.ocr_status === "review_needed"
-                                  ? "bg-amber-500/10 text-amber-300"
-                                  : "bg-muted text-muted-foreground"
-                            }`}
-                          >
-                            {r.ocr_status === "verified"
-                              ? "OCR Verified"
-                              : r.ocr_status === "review_needed"
-                                ? "OCR Review"
-                                : "OCR Pending"}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Payment Status Badge */}
-                      <td className="px-4 py-3 text-xs">
-                        {isConfirmed && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-400 text-[11px]">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                            Confirmed
-                          </span>
-                        )}
-                        {isPending && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-semibold text-amber-300 text-[11px]">
-                            <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-                            Pending Verification
-                          </span>
-                        )}
-                        {isRejected && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-0.5 font-semibold text-destructive text-[11px]">
-                            <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
-                            Rejected
-                          </span>
-                        )}
-                      </td>
-
-                      {/* UTR & Transaction Reference */}
-                      <td className="px-4 py-3 text-xs">
-                        <div className="flex items-center gap-1 font-mono font-medium text-foreground">
-                          <span>{r.transaction_id || "—"}</span>
-                          {r.transaction_id && (
-                            <button
-                              type="button"
-                              onClick={() => copyText(r.transaction_id || "", `utr_${r.id}`)}
-                              className="text-[10px] text-muted-foreground hover:text-foreground"
-                              title="Copy UTR"
-                            >
-                              {copiedId === `utr_${r.id}` ? "✓" : "📋"}
-                            </button>
-                          )}
-                        </div>
-                        {r.famgateway_order_id && (
-                          <div className="font-mono text-[10px] text-muted-foreground">
-                            GW Ref: {r.famgateway_order_id}
+                                  ? "OCR Review"
+                                  : "OCR Pending"}
+                            </span>
                           </div>
-                        )}
-                        {(r.has_screenshot || r.payment_screenshot) && (
-                          <button
-                            type="button"
-                            onClick={() => void handleViewScreenshot(r)}
-                            className="mt-1 block text-[11px] font-medium text-primary hover:underline cursor-pointer"
-                          >
-                            🖼 View Screenshot Proof
-                          </button>
-                        )}
-                      </td>
+                        </td>
 
-                      {/* Admin Actions */}
-                      <td className="px-4 py-3 text-xs whitespace-nowrap">
-                        <div className="flex flex-col gap-1.5">
-                          {isPending && (
-                            <button
-                              type="button"
-                              disabled={actionInProgress === r.id}
-                              onClick={() => handleUpdateStatus(r, "confirmed")}
-                              className="rounded bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-400 hover:bg-emerald-500/30 transition cursor-pointer"
-                            >
-                              ✓ Verify & Confirm
-                            </button>
-                          )}
+                        {/* Payment Status Badge */}
+                        <td className="px-4 py-3 text-xs">
                           {isConfirmed && (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-400 text-[11px]">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                              Confirmed
+                            </span>
+                          )}
+                          {isPending && (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-semibold text-amber-300 text-[11px]">
+                              <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                              Pending Verification
+                            </span>
+                          )}
+                          {isRejected && (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-0.5 font-semibold text-destructive text-[11px]">
+                              <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+                              Rejected
+                            </span>
+                          )}
+                        </td>
+
+                        {/* UTR & Transaction Reference */}
+                        <td className="px-4 py-3 text-xs">
+                          <div className="flex items-center gap-1 font-mono font-medium text-foreground">
+                            <span>{r.transaction_id || "—"}</span>
+                            {r.transaction_id && (
+                              <button
+                                type="button"
+                                onClick={() => copyText(r.transaction_id || "", `utr_${r.id}`)}
+                                className="text-[10px] text-muted-foreground hover:text-foreground"
+                                title="Copy UTR"
+                              >
+                                {copiedId === `utr_${r.id}` ? "✓" : "📋"}
+                              </button>
+                            )}
+                          </div>
+                          {r.famgateway_order_id && (
+                            <div className="font-mono text-[10px] text-muted-foreground">
+                              GW Ref: {r.famgateway_order_id}
+                            </div>
+                          )}
+                          {(r.has_screenshot || r.payment_screenshot) && (
+                            <button
+                              type="button"
+                              onClick={() => void handleViewScreenshot(r)}
+                              className="mt-1 block text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                            >
+                              🖼 View Screenshot Proof
+                            </button>
+                          )}
+                        </td>
+
+                        {/* Admin Actions */}
+                        <td className="px-4 py-3 text-xs whitespace-nowrap">
+                          <div className="flex flex-col gap-1.5">
+                            {isPending && (
+                              <button
+                                type="button"
+                                disabled={actionInProgress === r.id}
+                                onClick={() => handleUpdateStatus(r, "confirmed")}
+                                className="rounded bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-400 hover:bg-emerald-500/30 transition cursor-pointer"
+                              >
+                                ✓ Verify & Confirm
+                              </button>
+                            )}
+                            {isConfirmed && (
+                              <button
+                                type="button"
+                                disabled={actionInProgress === r.id}
+                                onClick={() => handleUpdateStatus(r, "pending_verification")}
+                                className="rounded border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:bg-muted transition cursor-pointer"
+                              >
+                                Mark Pending
+                              </button>
+                            )}
+                            {!isRejected && (
+                              <button
+                                type="button"
+                                disabled={actionInProgress === r.id}
+                                onClick={() => handleUpdateStatus(r, "rejected")}
+                                className="rounded border border-destructive/30 px-2 py-0.5 text-[10px] text-destructive hover:bg-destructive/10 transition cursor-pointer"
+                              >
+                                ✕ Reject
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={actionInProgress === r.id}
-                              onClick={() => handleUpdateStatus(r, "pending_verification")}
-                              className="rounded border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:bg-muted transition cursor-pointer"
+                              onClick={() => handleCheckGatewayLive(r)}
+                              className="rounded border border-input bg-secondary px-2 py-0.5 text-[10px] text-foreground hover:bg-accent transition cursor-pointer"
                             >
-                              Mark Pending
+                              🔄 Live Gateway Check
                             </button>
-                          )}
-                          {!isRejected && (
-                            <button
-                              type="button"
-                              disabled={actionInProgress === r.id}
-                              onClick={() => handleUpdateStatus(r, "rejected")}
-                              className="rounded border border-destructive/30 px-2 py-0.5 text-[10px] text-destructive hover:bg-destructive/10 transition cursor-pointer"
-                            >
-                              ✕ Reject
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={actionInProgress === r.id}
-                            onClick={() => handleCheckGatewayLive(r)}
-                            className="rounded border border-input bg-secondary px-2 py-0.5 text-[10px] text-foreground hover:bg-accent transition cursor-pointer"
-                          >
-                            🔄 Live Gateway Check
-                          </button>
-                        </div>
-                      </td>
+                          </div>
+                        </td>
 
-                      {/* Track */}
-                      <td className="px-4 py-3 text-xs">
-                        <span className="rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">
-                          {r.track || "General"}
-                        </span>
-                      </td>
+                        {/* Track */}
+                        <td className="px-4 py-3 text-xs">
+                          <span className="rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">
+                            {r.track || "General"}
+                          </span>
+                        </td>
 
-                      {/* Date */}
-                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                        {new Date(r.created_at).toLocaleDateString()}{" "}
-                        {new Date(r.created_at).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
+                        {/* Date */}
+                        <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                          {new Date(r.created_at).toLocaleDateString()}{" "}
+                          {new Date(r.created_at).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
           {hasMoreRegistrations && (
             <div className="flex justify-center">
               <button
