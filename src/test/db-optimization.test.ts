@@ -48,16 +48,20 @@ describe("DB Optimization, Idempotency & Monitoring (Local Ledger Mode)", () => 
   let origWebhookEvents: string | null = null;
   const origDbUrl = process.env["DATABASE_URL"];
   const origMigrationUrl = process.env["LOVABLE_DB_MIGRATION_URL"];
+  const origSupaKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  const origSupaUrl = process.env["SUPABASE_URL"];
 
   beforeEach(async () => {
     vi.clearAllMocks();
     await closeDatabasePool();
     clearSlowQueryBuffer();
 
-    // Force pool connection check to fail so tests exercise isolated local ledger cleanly
+    // Force pool and Supabase offline so tests exercise isolated local ledger cleanly
     mockPgSql.mockRejectedValue(new Error("DB mocked offline"));
     delete process.env["DATABASE_URL"];
     delete process.env["LOVABLE_DB_MIGRATION_URL"];
+    delete process.env["SUPABASE_SERVICE_ROLE_KEY"];
+    delete process.env["SUPABASE_URL"];
 
     const regPath = path.join(dataDir, "registrations.json");
     const payPath = path.join(dataDir, "confirmed_payments.json");
@@ -77,6 +81,8 @@ describe("DB Optimization, Idempotency & Monitoring (Local Ledger Mode)", () => 
     await closeDatabasePool();
     if (origDbUrl !== undefined) process.env["DATABASE_URL"] = origDbUrl;
     if (origMigrationUrl !== undefined) process.env["LOVABLE_DB_MIGRATION_URL"] = origMigrationUrl;
+    if (origSupaKey !== undefined) process.env["SUPABASE_SERVICE_ROLE_KEY"] = origSupaKey;
+    if (origSupaUrl !== undefined) process.env["SUPABASE_URL"] = origSupaUrl;
 
     const regPath = path.join(dataDir, "registrations.json");
     const payPath = path.join(dataDir, "confirmed_payments.json");

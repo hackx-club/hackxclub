@@ -43,7 +43,7 @@ export interface RegistrationStatsSummary {
   rejectedCount: number;
   totalRevenue: number;
   totalParticipants: number;
-  source: "materialized_view" | "aggregate_query" | "local_ledger";
+  source: "supabase" | "materialized_view" | "aggregate_query" | "local_ledger";
   byTrack: Array<{
     track: string;
     totalCount: number;
@@ -792,6 +792,62 @@ export async function recordWebhookEventIdempotent(params: {
   return true;
 }
 
+const SUPA_EXTENDED_COLS =
+  "id, name, college, phone, email, team_size, track, event_slug, ticket_code, team_members, amount, transaction_id, famgateway_order_id, payment_gateway, ocr_status, ocr_notes, payment_status, created_at";
+const SUPA_BASE_COLS =
+  "id, name, college, phone, email, team_size, track, event_slug, ticket_code, team_members, amount, transaction_id, payment_status, created_at";
+let supaExtendedColsSupported = true;
+
+function getSupaSelectCols(includeScreenshots = false): string {
+  const base = supaExtendedColsSupported ? SUPA_EXTENDED_COLS : SUPA_BASE_COLS;
+  return includeScreenshots ? `${base}, payment_screenshot` : base;
+}
+
+function isSupaMissingColumnError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === "PGRST204" ||
+    err.code === "42703" ||
+    Boolean(err.message?.includes("column")) ||
+    Boolean(err.message?.includes("Could not find"))
+  );
+}
+
+function mapSupaRegistrationRow(
+  r: Record<string, unknown>,
+  includeScreenshot = false,
+): DbRegistration {
+  return {
+    id: String(r["id"] || ""),
+    name: String(r["name"] || ""),
+    college: String(r["college"] || ""),
+    phone: String(r["phone"] || ""),
+    email: String(r["email"] || ""),
+    team_size: Number(r["team_size"] || 1),
+    track: String(r["track"] || ""),
+    event_slug: String(r["event_slug"] || "hackx-1-0"),
+    ticket_code: String(r["ticket_code"] || ""),
+    team_members:
+      typeof r["team_members"] === "string"
+        ? r["team_members"]
+        : JSON.stringify(r["team_members"] || []),
+    amount: Number(r["amount"] || 1),
+    transaction_id: String(r["transaction_id"] || ""),
+    famgateway_order_id: String(r["famgateway_order_id"] || ""),
+    payment_gateway: inferGateway(r),
+    payment_screenshot: includeScreenshot ? String(r["payment_screenshot"] || "") : "",
+    has_screenshot:
+      typeof r["payment_screenshot"] === "string"
+        ? Boolean(r["payment_screenshot"])
+        : Boolean(r["transaction_id"] || r["ticket_code"]),
+    ocr_status: (r["ocr_status"] || "unverified") as OcrStatusType,
+    ocr_notes: String(r["ocr_notes"] || ""),
+    payment_status:
+      (r["payment_status"] as DbRegistration["payment_status"]) || "pending_verification",
+    created_at: new Date(String(r["created_at"] || Date.now())).toISOString(),
+  };
+}
+
 export async function checkUtrAlreadyUsed(
   utr: string,
   excludeTicketCode?: string,
@@ -799,15 +855,26 @@ export async function checkUtrAlreadyUsed(
   const cleanUtr = utr.trim().toLowerCase();
   if (!cleanUtr) return false;
 
-  // Check file backup
-  const locals = readLocalRegistrations();
-  const fileMatch = locals.find(
-    (r) =>
-      r.transaction_id?.trim().toLowerCase() === cleanUtr && r.ticket_code !== excludeTicketCode,
-  );
-  if (fileMatch) return true;
+  // 1. Check Supabase Primary
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const { data } = await supa
+        .from("registrations")
+        .select("id, ticket_code")
+        .ilike("transaction_id", cleanUtr)
+        .limit(1);
+      if (data && data.length > 0) {
+        if (!excludeTicketCode || data[0]?.ticket_code !== excludeTicketCode) {
+          return true;
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
 
-  // Check Postgres using shared pool
+  // 2. Check Secondary Local Postgres
   const pool = await getPool();
   if (pool) {
     try {
@@ -824,30 +891,17 @@ export async function checkUtrAlreadyUsed(
       );
       if (rows.length > 0) return true;
     } catch {
-      // fall through to Supabase check
+      // fall through
     }
   }
 
-  // Check Supabase Service Role
-  const supa = await getSupabaseAdminClient();
-  if (supa) {
-    try {
-      const { data } = await supa
-        .from("registrations")
-        .select("id, ticket_code")
-        .ilike("transaction_id", cleanUtr)
-        .limit(1);
-      if (data && data.length > 0) {
-        if (!excludeTicketCode || data[0]?.ticket_code !== excludeTicketCode) {
-          return true;
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  return false;
+  // 3. Check Local JSON backup
+  const locals = readLocalRegistrations();
+  const fileMatch = locals.find(
+    (r) =>
+      r.transaction_id?.trim().toLowerCase() === cleanUtr && r.ticket_code !== excludeTicketCode,
+  );
+  return Boolean(fileMatch);
 }
 
 function inferGateway(r: Record<string, unknown>, loc?: DbRegistration): PaymentGatewayType {
@@ -912,6 +966,32 @@ export async function findExistingRegistration(params: {
   const cleanUtr = params.transactionId?.trim().toLowerCase() || "";
   if (!cleanTicket && !cleanUtr) return null;
 
+  // 1. Check Supabase Primary
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      let query = supa.from("registrations").select(getSupaSelectCols(false)).limit(1);
+      if (cleanTicket) query = query.eq("ticket_code", cleanTicket);
+      if (cleanUtr) query = query.ilike("transaction_id", cleanUtr);
+      let { data, error } = await query;
+      if (error && isSupaMissingColumnError(error)) {
+        supaExtendedColsSupported = false;
+        let retry = supa.from("registrations").select(SUPA_BASE_COLS).limit(1);
+        if (cleanTicket) retry = retry.eq("ticket_code", cleanTicket);
+        if (cleanUtr) retry = retry.ilike("transaction_id", cleanUtr);
+        const res = await retry;
+        data = res.data;
+        error = res.error;
+      }
+      if (!error && data && data.length > 0) {
+        return mapSupaRegistrationRow(data[0] as unknown as Record<string, unknown>, false);
+      }
+    } catch {
+      // fall through to Secondary LocalDB
+    }
+  }
+
+  // 2. Check Secondary Local Postgres
   const pool = await getPool();
   if (pool) {
     try {
@@ -946,6 +1026,7 @@ export async function findExistingRegistration(params: {
     }
   }
 
+  // 3. Check Local JSON backup
   const locals = readLocalRegistrations();
   const found = locals.find(
     (r) =>
@@ -998,7 +1079,93 @@ export async function insertRegistrationRecord(
     created_at,
   };
 
-  // 1. Transactional Postgres insert + confirmation sync
+  // 1. PRIMARY WRITE: Supabase Cloud Database (Service Role)
+  let supabaseSynced = false;
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const fullPayload = {
+        name: reg.name,
+        college: reg.college,
+        phone: reg.phone,
+        email: reg.email,
+        team_size: reg.team_size,
+        track: reg.track,
+        event_slug: reg.event_slug,
+        ticket_code: reg.ticket_code,
+        team_members: reg.team_members,
+        amount: reg.amount,
+        transaction_id: reg.transaction_id,
+        famgateway_order_id: reg.famgateway_order_id || null,
+        payment_gateway: resolvedGateway,
+        payment_screenshot: reg.payment_screenshot,
+        ocr_status: resolvedOcrStatus,
+        ocr_notes: resolvedOcrNotes,
+        payment_status: reg.payment_status,
+      };
+      const { data: insertedSupa, error: fullError } = await supa
+        .from("registrations")
+        .insert(fullPayload)
+        .select("id, created_at")
+        .single();
+      if (!fullError) {
+        supabaseSynced = true;
+        if (insertedSupa?.id) fullRecord.id = String(insertedSupa.id);
+        if (insertedSupa?.created_at) {
+          fullRecord.created_at = new Date(String(insertedSupa.created_at)).toISOString();
+        }
+      } else {
+        console.warn("[DB Server] Supabase primary insert notice:", fullError.message);
+        if (isSupaMissingColumnError(fullError)) {
+          supaExtendedColsSupported = false;
+          const {
+            famgateway_order_id: _ignored,
+            payment_gateway: _ignoredGw,
+            ocr_status: _ignoredOcr,
+            ocr_notes: _ignoredNotes,
+            ...withoutExtendedCols
+          } = fullPayload;
+          const { data: fallbackData, error: fallbackErr } = await supa
+            .from("registrations")
+            .insert(withoutExtendedCols)
+            .select("id, created_at")
+            .single();
+          if (!fallbackErr) {
+            supabaseSynced = true;
+            if (fallbackData?.id) fullRecord.id = String(fallbackData.id);
+            if (fallbackData?.created_at) {
+              fullRecord.created_at = new Date(String(fallbackData.created_at)).toISOString();
+            }
+          } else {
+            const { data: coreData, error: coreErr } = await supa
+              .from("registrations")
+              .insert({
+                name: reg.name,
+                college: reg.college,
+                phone: reg.phone,
+                email: reg.email,
+                team_size: reg.team_size,
+                track: reg.track || "",
+                event_slug: reg.event_slug,
+              })
+              .select("id, created_at")
+              .single();
+            if (!coreErr) {
+              supabaseSynced = true;
+              if (coreData?.id) fullRecord.id = String(coreData.id);
+              if (coreData?.created_at) {
+                fullRecord.created_at = new Date(String(coreData.created_at)).toISOString();
+              }
+            }
+          }
+        }
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase primary insert error:", supaErr);
+    }
+  }
+
+  // 2. SECONDARY DUAL-WRITE: Local PostgreSQL (Transactional)
   let pgInserted = false;
   const pool = await getPool();
   if (pool) {
@@ -1043,16 +1210,17 @@ export async function insertRegistrationRecord(
       });
 
       if (txResult) {
-        fullRecord.id = String(txResult["id"] || fullRecord.id);
-        fullRecord.created_at = new Date(
-          String(txResult["created_at"] || fullRecord.created_at),
-        ).toISOString();
+        if (!supabaseSynced) {
+          fullRecord.id = String(txResult["id"] || fullRecord.id);
+          fullRecord.created_at = new Date(
+            String(txResult["created_at"] || fullRecord.created_at),
+          ).toISOString();
+        }
         pgInserted = true;
       }
     } catch (dbErr: unknown) {
       const pgCode = (dbErr as { code?: string })?.code;
-      if (pgCode === "23505") {
-        // Unique constraint race: return idempotently if same ticket, else report duplicate UTR
+      if (pgCode === "23505" && !supabaseSynced) {
         const raced = await findExistingRegistration({
           ticketCode: reg.ticket_code,
           transactionId: reg.transaction_id,
@@ -1067,11 +1235,11 @@ export async function insertRegistrationRecord(
             "This transaction ID or ticket code has already been registered. Please verify your payment details.",
         };
       }
-      console.warn("[DB Server] Postgres transactional insert error:", dbErr);
+      console.warn("[DB Server] Local Postgres dual-write error:", dbErr);
     }
   }
 
-  // 2. Persist to local ledger backup
+  // 3. SECONDARY DUAL-WRITE: Local JSON ledger backup
   const locals = readLocalRegistrations();
   const existingIdx = locals.findIndex(
     (r) =>
@@ -1085,74 +1253,8 @@ export async function insertRegistrationRecord(
   }
   writeLocalRegistrations(locals);
 
-  // Refresh materialized view in background (non-blocking for user checkout latency)
   if (pgInserted) {
     void refreshRegistrationStatsView(true);
-  }
-
-  // 3. Dual-write to Supabase with Service Role if available
-  let supabaseSynced = false;
-  const supa = await getSupabaseAdminClient();
-  if (supa) {
-    try {
-      const fullPayload = {
-        name: reg.name,
-        college: reg.college,
-        phone: reg.phone,
-        email: reg.email,
-        team_size: reg.team_size,
-        track: reg.track,
-        event_slug: reg.event_slug,
-        ticket_code: reg.ticket_code,
-        team_members: reg.team_members,
-        amount: reg.amount,
-        transaction_id: reg.transaction_id,
-        famgateway_order_id: reg.famgateway_order_id || null,
-        payment_gateway: resolvedGateway,
-        payment_screenshot: reg.payment_screenshot,
-        ocr_status: fullRecord.ocr_status,
-        ocr_notes: fullRecord.ocr_notes,
-        payment_status: reg.payment_status,
-      };
-      const { error: fullError } = await supa.from("registrations").insert(fullPayload);
-      if (!fullError) {
-        supabaseSynced = true;
-      } else {
-        console.warn("[DB Server] Full insert notice, trying core fields:", fullError.message);
-        if (
-          fullError.code === "PGRST204" ||
-          fullError.code === "42703" ||
-          fullError.message?.includes("column")
-        ) {
-          const {
-            famgateway_order_id: _ignored,
-            payment_gateway: _ignoredGw,
-            ocr_status: _ignoredOcr,
-            ocr_notes: _ignoredNotes,
-            ...withoutExtendedCols
-          } = fullPayload;
-          const { error: fallbackErr } = await supa
-            .from("registrations")
-            .insert(withoutExtendedCols);
-          if (!fallbackErr) {
-            supabaseSynced = true;
-          } else {
-            const { error: coreErr } = await supa.from("registrations").insert({
-              name: reg.name,
-              college: reg.college,
-              phone: reg.phone,
-              email: reg.email,
-              team_size: reg.team_size,
-              track: reg.track || "",
-              event_slug: reg.event_slug,
-            });
-            if (!coreErr) supabaseSynced = true;
-          }
-        }
-      }
-    } catch (supaErr) {
-      console.warn("[DB Server] Supabase service role insert error:", supaErr);
-    }
   }
 
   return { ok: true, registration: fullRecord, supabaseSynced };
@@ -1244,28 +1346,44 @@ export async function updateRegistrationStatus(
 ): Promise<boolean> {
   let updated = false;
 
-  // 1. Update local file
-  const locals = readLocalRegistrations();
-  for (const r of locals) {
-    const match =
-      (identifier.id && r.id === identifier.id) ||
-      (identifier.ticketCode && r.ticket_code === identifier.ticketCode) ||
-      (identifier.famgatewayOrderId && r.famgateway_order_id === identifier.famgatewayOrderId) ||
-      (identifier.transactionId && r.transaction_id === identifier.transactionId);
-
-    if (match) {
-      r.payment_status = status;
+  // 1. PRIMARY UPDATE: Supabase Cloud Database
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const updateData: {
+        payment_status: DbRegistration["payment_status"];
+        transaction_id?: string;
+      } = {
+        payment_status: status,
+      };
       if (confirmedUtr && confirmedUtr.trim()) {
-        r.transaction_id = confirmedUtr.trim();
+        updateData.transaction_id = confirmedUtr.trim();
       }
-      updated = true;
+      const filters: Array<[string, string]> = [];
+      if (identifier.id) filters.push(["id", identifier.id]);
+      if (identifier.ticketCode) filters.push(["ticket_code", identifier.ticketCode]);
+      if (identifier.famgatewayOrderId && supaExtendedColsSupported) {
+        filters.push(["famgateway_order_id", identifier.famgatewayOrderId]);
+      }
+      if (identifier.transactionId) filters.push(["transaction_id", identifier.transactionId]);
+
+      for (const [col, val] of filters) {
+        const { data: updatedRows, error: updErr } = await supa
+          .from("registrations")
+          .update(updateData)
+          .eq(col, val)
+          .select("id");
+        if (!updErr && updatedRows && updatedRows.length > 0) {
+          updated = true;
+          break;
+        }
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase primary update error:", supaErr);
     }
   }
-  if (updated) {
-    writeLocalRegistrations(locals);
-  }
 
-  // 2. Transactional update in Postgres using shared pool
+  // 2. SECONDARY DUAL-WRITE: Local PostgreSQL
   const pool = await getPool();
   if (pool) {
     try {
@@ -1286,52 +1404,38 @@ export async function updateRegistrationStatus(
         void refreshRegistrationStatsView(true);
       }
     } catch (err) {
-      console.warn("[DB Server] Postgres update error:", err);
+      console.warn("[DB Server] Local Postgres dual-write update error:", err);
     }
   }
 
-  // 3. Update Supabase Service Role
-  const supa = await getSupabaseAdminClient();
-  if (supa) {
-    try {
-      const updateData: {
-        payment_status: DbRegistration["payment_status"];
-        transaction_id?: string;
-      } = {
-        payment_status: status,
-      };
-      if (confirmedUtr && confirmedUtr.trim()) {
-        updateData.transaction_id = confirmedUtr.trim();
-      }
-      const filters: Array<[string, string]> = [];
-      if (identifier.id) filters.push(["id", identifier.id]);
-      if (identifier.ticketCode) filters.push(["ticket_code", identifier.ticketCode]);
-      if (identifier.famgatewayOrderId) {
-        filters.push(["famgateway_order_id", identifier.famgatewayOrderId]);
-      }
-      if (identifier.transactionId) filters.push(["transaction_id", identifier.transactionId]);
+  // 3. SECONDARY DUAL-WRITE: Local JSON ledger
+  const locals = readLocalRegistrations();
+  let localChanged = false;
+  for (const r of locals) {
+    const match =
+      (identifier.id && r.id === identifier.id) ||
+      (identifier.ticketCode && r.ticket_code === identifier.ticketCode) ||
+      (identifier.famgatewayOrderId && r.famgateway_order_id === identifier.famgatewayOrderId) ||
+      (identifier.transactionId && r.transaction_id === identifier.transactionId);
 
-      for (const [col, val] of filters) {
-        const { data: updatedRows, error: updErr } = await supa
-          .from("registrations")
-          .update(updateData)
-          .eq(col, val)
-          .select("id");
-        if (!updErr && updatedRows && updatedRows.length > 0) {
-          updated = true;
-          break;
-        }
+    if (match) {
+      r.payment_status = status;
+      if (confirmedUtr && confirmedUtr.trim()) {
+        r.transaction_id = confirmedUtr.trim();
       }
-    } catch (supaErr) {
-      console.warn("[DB Server] Supabase service role update error:", supaErr);
+      localChanged = true;
+      updated = true;
     }
+  }
+  if (localChanged) {
+    writeLocalRegistrations(locals);
   }
 
   return updated;
 }
 
 /**
- * Bulk status update using a single batched VALUES join inside an ACID transaction.
+ * Bulk status update: Supabase Primary + batched SQL VALUES join in Secondary LocalDB.
  */
 export async function updateRegistrationsStatusBulk(
   updates: Array<{
@@ -1343,21 +1447,32 @@ export async function updateRegistrationsStatusBulk(
 
   let updatedCount = 0;
 
-  // 1. Update local ledger
-  const updateMap = new Map(updates.map((u) => [u.id, u.status]));
-  const locals = readLocalRegistrations();
-  let localChanged = false;
-  for (const r of locals) {
-    const next = updateMap.get(r.id);
-    if (next) {
-      r.payment_status = next;
-      localChanged = true;
-      updatedCount++;
+  // 1. PRIMARY BULK UPDATE: Supabase grouped by target status
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const byStatus = new Map<string, string[]>();
+      for (const u of updates) {
+        const list = byStatus.get(u.status) || [];
+        list.push(u.id);
+        byStatus.set(u.status, list);
+      }
+      const results = await Promise.all(
+        Array.from(byStatus.entries()).map(([status, ids]) =>
+          supa.from("registrations").update({ payment_status: status }).in("id", ids).select("id"),
+        ),
+      );
+      for (const res of results) {
+        if (!res.error && res.data) {
+          updatedCount += res.data.length;
+        }
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase bulk update error:", supaErr);
     }
   }
-  if (localChanged) writeLocalRegistrations(locals);
 
-  // 2. Single batched SQL UPDATE via VALUES list
+  // 2. SECONDARY DUAL-WRITE: Local PostgreSQL batched VALUES update
   const pool = await getPool();
   if (pool) {
     try {
@@ -1376,18 +1491,49 @@ export async function updateRegistrationsStatusBulk(
         if (rows.length > 0) void refreshRegistrationStatsView(true);
       }
     } catch (err) {
-      console.warn("[DB Server] Bulk status update error:", err);
+      console.warn("[DB Server] Local Postgres bulk update error:", err);
     }
   }
 
-  return { ok: true, updatedCount };
+  // 3. SECONDARY DUAL-WRITE: Local JSON ledger
+  const updateMap = new Map(updates.map((u) => [u.id, u.status]));
+  const locals = readLocalRegistrations();
+  let localChanged = false;
+  let localUpdated = 0;
+  for (const r of locals) {
+    const next = updateMap.get(r.id);
+    if (next) {
+      r.payment_status = next;
+      localChanged = true;
+      localUpdated++;
+    }
+  }
+  if (localChanged) writeLocalRegistrations(locals);
+
+  return { ok: true, updatedCount: Math.max(updatedCount, localUpdated) };
 }
 
 /**
- * Selective column fetch for a single payment screenshot (avoids pulling heavy base64 blobs in list queries).
+ * Selective column fetch for a single payment screenshot (Supabase Primary -> LocalDB Secondary).
  */
 export async function fetchRegistrationScreenshotById(id: string): Promise<string> {
   if (!id) return "";
+
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const { data } = await supa
+        .from("registrations")
+        .select("payment_screenshot")
+        .eq("id", id)
+        .limit(1);
+      if (data && data[0]?.payment_screenshot) {
+        return String(data[0].payment_screenshot);
+      }
+    } catch {
+      // fall through
+    }
+  }
 
   const pool = await getPool();
   if (pool) {
@@ -1408,22 +1554,6 @@ export async function fetchRegistrationScreenshotById(id: string): Promise<strin
       }
     } catch {
       // fall through
-    }
-  }
-
-  const supa = await getSupabaseAdminClient();
-  if (supa) {
-    try {
-      const { data } = await supa
-        .from("registrations")
-        .select("payment_screenshot")
-        .eq("id", id)
-        .limit(1);
-      if (data && data[0]?.payment_screenshot) {
-        return String(data[0].payment_screenshot);
-      }
-    } catch {
-      // ignore
     }
   }
 
@@ -1497,6 +1627,65 @@ export async function fetchRegistrationsCursorPage(opts?: {
   const gatewayFilter = opts?.gateway && opts.gateway !== "all" ? opts.gateway : null;
   const searchTerm = opts?.search?.trim() ? `%${opts.search.trim()}%` : null;
 
+  // 1. PRIMARY READ: Supabase Cloud Database (selective projection + keyset cursor)
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const runSupaCursor = async (cols: string) => {
+        let q = supa
+          .from("registrations")
+          .select(cols)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(limit + 1);
+        if (statusFilter) q = q.eq("payment_status", statusFilter);
+        if (trackFilter) q = q.eq("track", trackFilter);
+        if (gatewayFilter && supaExtendedColsSupported) q = q.eq("payment_gateway", gatewayFilter);
+        if (searchTerm) {
+          q = q.or(
+            `name.ilike.${searchTerm},college.ilike.${searchTerm},email.ilike.${searchTerm},phone.ilike.${searchTerm},ticket_code.ilike.${searchTerm},transaction_id.ilike.${searchTerm}`,
+          );
+        }
+        if (opts?.cursorCreatedAt && opts?.cursorId) {
+          q = q.or(
+            `created_at.lt.${opts.cursorCreatedAt},and(created_at.eq.${opts.cursorCreatedAt},id.lt.${opts.cursorId})`,
+          );
+        }
+        return await q;
+      };
+
+      let { data, error } = await runSupaCursor(getSupaSelectCols(includeScreenshots));
+      if (error && isSupaMissingColumnError(error)) {
+        supaExtendedColsSupported = false;
+        const retry = await runSupaCursor(
+          includeScreenshots ? `${SUPA_BASE_COLS}, payment_screenshot` : SUPA_BASE_COLS,
+        );
+        data = retry.data;
+        error = retry.error;
+      }
+
+      if (!error && data) {
+        const rawList = data as unknown as Array<Record<string, unknown>>;
+        const hasMore = rawList.length > limit;
+        const slice = hasMore ? rawList.slice(0, limit) : rawList;
+        let items = slice.map((r) => mapSupaRegistrationRow(r, includeScreenshots));
+        if (gatewayFilter && !supaExtendedColsSupported) {
+          items = items.filter((r) => r.payment_gateway === gatewayFilter);
+        }
+        const last = items[items.length - 1];
+        return {
+          items,
+          hasMore,
+          nextCursor: hasMore && last ? { createdAt: last.created_at, id: last.id } : null,
+          source: "Supabase Cloud Database (Primary · Cursor)",
+        };
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase cursor pagination error:", supaErr);
+    }
+  }
+
+  // 2. SECONDARY FALLBACK: Local PostgreSQL
   const pool = await getPool();
   if (pool) {
     try {
@@ -1604,6 +1793,58 @@ export async function fetchRegistrationsOffsetPage(opts?: {
   const trackFilter = opts?.track && opts.track !== "all" ? opts.track : null;
   const searchTerm = opts?.search?.trim() ? `%${opts.search.trim()}%` : null;
 
+  // 1. PRIMARY READ: Supabase Cloud Database
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const runSupaOffset = async (cols: string) => {
+        let q = supa
+          .from("registrations")
+          .select(cols, { count: "exact" })
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + pageSize - 1);
+        if (statusFilter) q = q.eq("payment_status", statusFilter);
+        if (trackFilter) q = q.eq("track", trackFilter);
+        if (searchTerm) {
+          q = q.or(
+            `name.ilike.${searchTerm},college.ilike.${searchTerm},email.ilike.${searchTerm},phone.ilike.${searchTerm},ticket_code.ilike.${searchTerm},transaction_id.ilike.${searchTerm}`,
+          );
+        }
+        return await q;
+      };
+
+      let { data, count, error } = await runSupaOffset(getSupaSelectCols(includeScreenshots));
+      if (error && isSupaMissingColumnError(error)) {
+        supaExtendedColsSupported = false;
+        const retry = await runSupaOffset(
+          includeScreenshots ? `${SUPA_BASE_COLS}, payment_screenshot` : SUPA_BASE_COLS,
+        );
+        data = retry.data;
+        count = retry.count;
+        error = retry.error;
+      }
+
+      if (!error && data) {
+        const totalCount = Number(count ?? data.length);
+        const items = (data as unknown as Array<Record<string, unknown>>).map((r) =>
+          mapSupaRegistrationRow(r, includeScreenshots),
+        );
+        return {
+          items,
+          totalCount,
+          page,
+          pageSize,
+          totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+          source: "Supabase Cloud Database (Primary · Offset)",
+        };
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase offset pagination error:", supaErr);
+    }
+  }
+
+  // 2. SECONDARY FALLBACK: Local PostgreSQL
   const pool = await getPool();
   if (pool) {
     try {
@@ -1671,11 +1912,119 @@ export async function fetchRegistrationsOffsetPage(opts?: {
   };
 }
 
+function summarizeRegistrationsRows(
+  rows: Array<Record<string, unknown>>,
+  source: RegistrationStatsSummary["source"],
+): RegistrationStatsSummary {
+  const byTrackMap = new Map<
+    string,
+    { track: string; totalCount: number; confirmedCount: number; revenue: number }
+  >();
+  const byGatewayMap = new Map<
+    PaymentGatewayType,
+    {
+      gateway: PaymentGatewayType;
+      totalCount: number;
+      confirmedCount: number;
+      pendingCount: number;
+      confirmedRevenue: number;
+      totalAmount: number;
+    }
+  >();
+  let confirmedCount = 0;
+  let pendingCount = 0;
+  let rejectedCount = 0;
+  let totalRevenue = 0;
+  let totalParticipants = 0;
+
+  for (const r of rows) {
+    const tr = String(r["track"] || "") || "General";
+    const gw = inferGateway(r);
+    const amt = Number(r["amount"] || 0);
+    const status = String(r["payment_status"] || "");
+
+    const entry = byTrackMap.get(tr) || {
+      track: tr,
+      totalCount: 0,
+      confirmedCount: 0,
+      revenue: 0,
+    };
+    const gwEntry = byGatewayMap.get(gw) || {
+      gateway: gw,
+      totalCount: 0,
+      confirmedCount: 0,
+      pendingCount: 0,
+      confirmedRevenue: 0,
+      totalAmount: 0,
+    };
+
+    entry.totalCount++;
+    gwEntry.totalCount++;
+    gwEntry.totalAmount += amt;
+    totalParticipants += Number(r["team_size"] || 1);
+
+    if (status === "confirmed") {
+      confirmedCount++;
+      entry.confirmedCount++;
+      gwEntry.confirmedCount++;
+      totalRevenue += amt;
+      entry.revenue += amt;
+      gwEntry.confirmedRevenue += amt;
+    } else if (status === "pending_verification") {
+      pendingCount++;
+      gwEntry.pendingCount++;
+    } else if (status === "rejected") {
+      rejectedCount++;
+    }
+    byTrackMap.set(tr, entry);
+    byGatewayMap.set(gw, gwEntry);
+  }
+
+  return {
+    totalCount: rows.length,
+    confirmedCount,
+    pendingCount,
+    rejectedCount,
+    totalRevenue,
+    totalParticipants,
+    source,
+    byTrack: Array.from(byTrackMap.values()),
+    byGateway: Array.from(byGatewayMap.values()),
+  };
+}
+
 /**
- * Single-pass aggregate KPI query backed by `mv_registration_stats` + `mv_gateway_stats`
- * (with single-pass FILTER fallback).
+ * Aggregate KPI query: Supabase Primary -> Local Postgres MV / single-pass FILTER -> Local JSON.
  */
 export async function getRegistrationAggregateStats(): Promise<RegistrationStatsSummary> {
+  // 1. PRIMARY READ: Supabase Cloud Database (lightweight column projection, no screenshot blobs)
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      const cols = supaExtendedColsSupported
+        ? "track, amount, team_size, payment_status, transaction_id, famgateway_order_id, payment_gateway"
+        : "track, amount, team_size, payment_status, transaction_id";
+      let { data, error } = await supa.from("registrations").select(cols);
+      if (error && isSupaMissingColumnError(error)) {
+        supaExtendedColsSupported = false;
+        const retry = await supa
+          .from("registrations")
+          .select("track, amount, team_size, payment_status, transaction_id");
+        data = retry.data;
+        error = retry.error;
+      }
+      if (!error && data) {
+        return summarizeRegistrationsRows(
+          data as unknown as Array<Record<string, unknown>>,
+          "supabase",
+        );
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase aggregate stats error:", supaErr);
+    }
+  }
+
+  // 2. SECONDARY FALLBACK: Local PostgreSQL Materialized Views
   const pool = await getPool();
   if (pool) {
     try {
@@ -1820,80 +2169,10 @@ export async function getRegistrationAggregateStats(): Promise<RegistrationStats
   }
 
   const locals = readLocalRegistrations();
-  const byTrackMap = new Map<
-    string,
-    { track: string; totalCount: number; confirmedCount: number; revenue: number }
-  >();
-  const byGatewayMap = new Map<
-    PaymentGatewayType,
-    {
-      gateway: PaymentGatewayType;
-      totalCount: number;
-      confirmedCount: number;
-      pendingCount: number;
-      confirmedRevenue: number;
-      totalAmount: number;
-    }
-  >();
-  let confirmedCount = 0;
-  let pendingCount = 0;
-  let rejectedCount = 0;
-  let totalRevenue = 0;
-  let totalParticipants = 0;
-
-  for (const r of locals) {
-    const tr = r.track || "General";
-    const gw = inferGateway(r as unknown as Record<string, unknown>);
-    const amt = Number(r.amount || 0);
-
-    const entry = byTrackMap.get(tr) || {
-      track: tr,
-      totalCount: 0,
-      confirmedCount: 0,
-      revenue: 0,
-    };
-    const gwEntry = byGatewayMap.get(gw) || {
-      gateway: gw,
-      totalCount: 0,
-      confirmedCount: 0,
-      pendingCount: 0,
-      confirmedRevenue: 0,
-      totalAmount: 0,
-    };
-
-    entry.totalCount++;
-    gwEntry.totalCount++;
-    gwEntry.totalAmount += amt;
-    totalParticipants += Number(r.team_size || 1);
-
-    if (r.payment_status === "confirmed") {
-      confirmedCount++;
-      entry.confirmedCount++;
-      gwEntry.confirmedCount++;
-      totalRevenue += amt;
-      entry.revenue += amt;
-      gwEntry.confirmedRevenue += amt;
-    } else if (r.payment_status === "pending_verification") {
-      pendingCount++;
-      gwEntry.pendingCount++;
-    } else if (r.payment_status === "rejected") {
-      rejectedCount++;
-    }
-    byTrackMap.set(tr, entry);
-    byGatewayMap.set(gw, gwEntry);
-  }
-
-  return {
-    totalCount: locals.length,
-    confirmedCount,
-    pendingCount,
-    rejectedCount,
-    totalRevenue,
-    totalParticipants,
-    source: "local_ledger",
-    byTrack: Array.from(byTrackMap.values()),
-    byGateway: Array.from(byGatewayMap.values()),
-  };
+  return summarizeRegistrationsRows(
+    locals as unknown as Array<Record<string, unknown>>,
+    "local_ledger",
+  );
 }
 
 export async function insertContactMessage(data: {
@@ -1903,24 +2182,7 @@ export async function insertContactMessage(data: {
 }): Promise<boolean> {
   let saved = false;
 
-  const pool = await getPool();
-  if (pool) {
-    try {
-      await ensurePostgresSchema(pool);
-      await timedQuery(
-        "contact_messages.insert",
-        () =>
-          pool`
-          INSERT INTO public.contact_messages (name, email, message)
-          VALUES (${data.name}, ${data.email}, ${data.message});
-        `,
-      );
-      saved = true;
-    } catch (err) {
-      console.warn("[Contact] Postgres pooled insert error:", err);
-    }
-  }
-
+  // 1. PRIMARY WRITE: Supabase (Service Role -> anon fallback)
   let supaSaved = false;
   const supaAdmin = await getSupabaseAdminClient();
   if (supaAdmin) {
@@ -1945,6 +2207,25 @@ export async function insertContactMessage(data: {
     }
   }
 
+  // 2. SECONDARY DUAL-WRITE: Local PostgreSQL
+  const pool = await getPool();
+  if (pool) {
+    try {
+      await ensurePostgresSchema(pool);
+      await timedQuery(
+        "contact_messages.insert",
+        () =>
+          pool`
+          INSERT INTO public.contact_messages (name, email, message)
+          VALUES (${data.name}, ${data.email}, ${data.message});
+        `,
+      );
+      saved = true;
+    } catch (err) {
+      console.warn("[Contact] Local Postgres dual-write error:", err);
+    }
+  }
+
   return saved;
 }
 
@@ -1955,6 +2236,33 @@ export async function fetchContactMessagesPage(opts?: {
 }): Promise<{ items: DbContactMessage[]; hasMore: boolean }> {
   const limit = Math.max(1, Math.min(200, opts?.limit ?? 100));
 
+  // 1. PRIMARY READ: Supabase
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      let q = supa
+        .from("contact_messages")
+        .select("id, name, email, message, created_at")
+        .order("created_at", { ascending: false })
+        .limit(limit + 1);
+      if (opts?.cursorCreatedAt) {
+        q = q.lt("created_at", opts.cursorCreatedAt);
+      }
+      const { data, error } = await q;
+      if (!error && data) {
+        const hasMore = data.length > limit;
+        const slice = hasMore ? data.slice(0, limit) : data;
+        return {
+          items: slice as unknown as DbContactMessage[],
+          hasMore,
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 2. SECONDARY FALLBACK: Local PostgreSQL
   const pool = await getPool();
   if (pool) {
     try {
@@ -1985,25 +2293,6 @@ export async function fetchContactMessagesPage(opts?: {
       return { items, hasMore };
     } catch (err) {
       console.warn("[DB Server] Contact messages query error:", err);
-    }
-  }
-
-  const supa = await getSupabaseAdminClient();
-  if (supa) {
-    try {
-      const { data } = await supa
-        .from("contact_messages")
-        .select("id, name, email, message, created_at")
-        .order("created_at", { ascending: false })
-        .limit(limit);
-      if (data) {
-        return {
-          items: data as unknown as DbContactMessage[],
-          hasMore: data.length >= limit,
-        };
-      }
-    } catch {
-      // ignore
     }
   }
 
@@ -2056,6 +2345,36 @@ export async function fetchRegistrationsInWindow(hours = 24): Promise<DbRegistra
   const safeHours = Math.max(1, Math.min(720, Math.floor(hours)));
   const cutoffIso = new Date(Date.now() - safeHours * 60 * 60 * 1000).toISOString();
 
+  // 1. PRIMARY READ: Supabase
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      let { data, error } = await supa
+        .from("registrations")
+        .select(getSupaSelectCols(false))
+        .gte("created_at", cutoffIso)
+        .order("created_at", { ascending: false });
+      if (error && isSupaMissingColumnError(error)) {
+        supaExtendedColsSupported = false;
+        const retry = await supa
+          .from("registrations")
+          .select(SUPA_BASE_COLS)
+          .gte("created_at", cutoffIso)
+          .order("created_at", { ascending: false });
+        data = retry.data;
+        error = retry.error;
+      }
+      if (!error && data) {
+        return (data as unknown as Array<Record<string, unknown>>).map((r) =>
+          mapSupaRegistrationRow(r, false),
+        );
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase window query error:", supaErr);
+    }
+  }
+
+  // 2. SECONDARY FALLBACK: Local PostgreSQL
   const pool = await getPool();
   if (pool) {
     try {
@@ -2111,7 +2430,35 @@ export async function fetchAllRegistrationsWithMeta(opts?: {
 }> {
   const includeScreenshots = opts?.includeScreenshots ?? true;
 
-  // 1. Try pooled Postgres with selective projection
+  // 1. PRIMARY READ: Supabase Cloud Database (Service Role Key)
+  const supa = await getSupabaseAdminClient();
+  if (supa) {
+    try {
+      let { data, error } = await supa
+        .from("registrations")
+        .select(getSupaSelectCols(includeScreenshots))
+        .order("created_at", { ascending: false });
+      if (error && isSupaMissingColumnError(error)) {
+        supaExtendedColsSupported = false;
+        const retry = await supa
+          .from("registrations")
+          .select(includeScreenshots ? `${SUPA_BASE_COLS}, payment_screenshot` : SUPA_BASE_COLS)
+          .order("created_at", { ascending: false });
+        data = retry.data;
+        error = retry.error;
+      }
+      if (!error && data) {
+        const mapped = (data as unknown as Array<Record<string, unknown>>).map((r) =>
+          mapSupaRegistrationRow(r, includeScreenshots),
+        );
+        return { registrations: mapped, source: "Supabase Cloud Database (Primary)" };
+      }
+    } catch (supaErr) {
+      console.warn("[DB Server] Supabase query error:", supaErr);
+    }
+  }
+
+  // 2. SECONDARY FALLBACK: Local PostgreSQL
   const pool = await getPool();
   if (pool) {
     try {
@@ -2143,54 +2490,10 @@ export async function fetchAllRegistrationsWithMeta(opts?: {
           localMap.set(loc.ticket_code, loc);
         }
         const mapped = rows.map((r) => mapPgRegistrationRow(r, localMap, includeScreenshots));
-        return { registrations: mapped, source: "PostgreSQL Database (Pooled)" };
+        return { registrations: mapped, source: "PostgreSQL Database (Secondary)" };
       }
     } catch (err) {
       console.warn("[DB Server] Postgres fetch error:", err);
-    }
-  }
-
-  // 2. Try Supabase with Service Role Key (explicit columns)
-  const supa = await getSupabaseAdminClient();
-  if (supa) {
-    try {
-      const cols = includeScreenshots
-        ? "id, name, college, phone, email, team_size, track, event_slug, ticket_code, team_members, amount, transaction_id, famgateway_order_id, payment_screenshot, payment_status, created_at"
-        : "id, name, college, phone, email, team_size, track, event_slug, ticket_code, team_members, amount, transaction_id, famgateway_order_id, payment_status, created_at";
-      const { data, error } = await supa
-        .from("registrations")
-        .select(cols)
-        .order("created_at", { ascending: false });
-      if (!error && data) {
-        const mapped: DbRegistration[] = (data as unknown as Array<Record<string, unknown>>).map(
-          (r) => ({
-            id: String(r["id"] || ""),
-            name: String(r["name"] || ""),
-            college: String(r["college"] || ""),
-            phone: String(r["phone"] || ""),
-            email: String(r["email"] || ""),
-            team_size: Number(r["team_size"] || 1),
-            track: String(r["track"] || ""),
-            event_slug: String(r["event_slug"] || "hackx-1-0"),
-            ticket_code: String(r["ticket_code"] || ""),
-            team_members:
-              typeof r["team_members"] === "string"
-                ? r["team_members"]
-                : JSON.stringify(r["team_members"] || []),
-            amount: Number(r["amount"] || 1),
-            transaction_id: String(r["transaction_id"] || ""),
-            famgateway_order_id: String(r["famgateway_order_id"] || ""),
-            payment_screenshot: includeScreenshots ? String(r["payment_screenshot"] || "") : "",
-            has_screenshot: Boolean(r["payment_screenshot"]),
-            payment_status:
-              (r["payment_status"] as DbRegistration["payment_status"]) || "pending_verification",
-            created_at: new Date(String(r["created_at"] || Date.now())).toISOString(),
-          }),
-        );
-        return { registrations: mapped, source: "Supabase Cloud Database (HTTPS)" };
-      }
-    } catch (supaErr) {
-      console.warn("[DB Server] Supabase query error:", supaErr);
     }
   }
 
