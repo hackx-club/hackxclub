@@ -4,7 +4,11 @@ import {
   getFamGatewayApiKey,
   type FamGatewayWebhookPayload,
 } from "@/lib/famgateway.server";
-import { saveConfirmedPayment, updateRegistrationStatus } from "@/lib/db.server";
+import {
+  recordPaymentConfirmation,
+  recordWebhookEventIdempotent,
+  updateRegistrationStatus,
+} from "@/lib/db.server";
 
 export const Route = createFileRoute("/api/webhooks/famgateway")({
   staticData: { sitemap: false },
@@ -143,19 +147,61 @@ export const Route = createFileRoute("/api/webhooks/famgateway")({
           rawStatus === "payment.success";
 
         if (isSuccessful) {
-          // 1. Record in persistent confirmed payments ledger
-          saveConfirmedPayment(orderId, utr || undefined, amount);
+          const eventId = (
+            request.headers.get("x-famgateway-event-id") ||
+            `fam:${orderId}:${utr || rawStatus}`
+          ).trim();
+          try {
+            const isFirstDelivery = await recordWebhookEventIdempotent({
+              eventId,
+              gateway: "famgateway",
+              eventType: rawStatus,
+              orderId,
+            });
+            if (!isFirstDelivery) {
+              return new Response(
+                JSON.stringify({
+                  received: true,
+                  deduplicated: true,
+                  order_id: orderId,
+                }),
+                {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" },
+                },
+              );
+            }
 
-          // 2. Reconcile database registrations (Postgres, Supabase service role, & local ledger)
-          await updateRegistrationStatus(
-            {
-              famgatewayOrderId: orderId,
-              ticketCode: orderId,
-              transactionId: orderId,
-            },
-            "confirmed",
-            utr || undefined,
-          );
+            // 1. Record in DB-backed confirmed payments ledger + local backup
+            await recordPaymentConfirmation({
+              orderId,
+              paymentRef: utr || undefined,
+              gateway: "famgateway",
+              amount,
+              status: "confirmed",
+              eventId,
+            });
+
+            // 2. Reconcile database registrations (Postgres, Supabase service role, & local ledger)
+            await updateRegistrationStatus(
+              {
+                famgatewayOrderId: orderId,
+                ticketCode: orderId,
+                transactionId: orderId,
+              },
+              "confirmed",
+              utr || undefined,
+            );
+          } catch (err: unknown) {
+            console.error("[FamGateway Webhook] Failed to reconcile payment:", err);
+            return new Response(
+              JSON.stringify({ error: "Failed to persist webhook payment state" }),
+              {
+                status: 500,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
+          }
         }
 
         return new Response(

@@ -55,8 +55,9 @@ describe("FamGateway Integration & Webhook Security", () => {
     expect(verifyFamGatewayWebhookSignature(rawBody, "short_sig", testKey)).toBe(false);
   });
 
-  it("validates 12-digit UTR correctly", () => {
+  it("validates 12-digit UTR and Razorpay pay_ IDs correctly", () => {
     expect(validateUtrFormat("432109876543").valid).toBe(true);
+    expect(validateUtrFormat("pay_29QQoUBi66xm2f").valid).toBe(true);
     expect(validateUtrFormat(" 432109876543 ").normalized).toBe("432109876543");
     expect(validateUtrFormat("4321-0987-6543").normalized).toBe("432109876543");
     expect(validateUtrFormat("123").valid).toBe(false);

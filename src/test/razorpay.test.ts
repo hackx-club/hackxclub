@@ -1,14 +1,26 @@
 import crypto from "crypto";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   createRazorpayOrder,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
+  verifyRazorpayPaymentWithApi,
 } from "@/lib/razorpay.server";
 
 describe("Razorpay Integration & Signature Verification", () => {
+  const origKeyId = process.env["RAZORPAY_KEY_ID"];
+  const origKeySecret = process.env["RAZORPAY_KEY_SECRET"];
+
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    if (origKeyId === undefined) delete process.env["RAZORPAY_KEY_ID"];
+    else process.env["RAZORPAY_KEY_ID"] = origKeyId;
+
+    if (origKeySecret === undefined) delete process.env["RAZORPAY_KEY_SECRET"];
+    else process.env["RAZORPAY_KEY_SECRET"] = origKeySecret;
   });
 
   it("verifies valid Razorpay checkout payment signature", () => {
@@ -64,5 +76,75 @@ describe("Razorpay Integration & Signature Verification", () => {
     const res = await createRazorpayOrder({ amount: 299, receipt: "HX-TEST2" });
     expect(res.ok).toBe(false);
     expect(res.error).toContain("Authentication failed");
+  });
+
+  it("verifies captured Razorpay payment amount and order_id via Payments API", async () => {
+    process.env["RAZORPAY_KEY_ID"] = "rzp_test_mock";
+    process.env["RAZORPAY_KEY_SECRET"] = "secret_mock";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: "pay_ABC1234567",
+          order_id: "order_XYZ987",
+          amount: 99800,
+          currency: "INR",
+          status: "captured",
+        }),
+      }),
+    );
+
+    const okRes = await verifyRazorpayPaymentWithApi({
+      orderId: "order_XYZ987",
+      paymentId: "pay_ABC1234567",
+      expectedAmountInr: 998,
+    });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.status).toBe("captured");
+
+    const mismatchRes = await verifyRazorpayPaymentWithApi({
+      orderId: "order_XYZ987",
+      paymentId: "pay_ABC1234567",
+      expectedAmountInr: 1996,
+    });
+    expect(mismatchRes.ok).toBe(false);
+    expect(mismatchRes.error).toContain("does not match");
+  });
+
+  it("auto-captures authorized Razorpay payments during API verification", async () => {
+    process.env["RAZORPAY_KEY_ID"] = "rzp_test_mock";
+    process.env["RAZORPAY_KEY_SECRET"] = "secret_mock";
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: "pay_AUTH123",
+          order_id: "order_AUTH123",
+          amount: 49900,
+          currency: "INR",
+          status: "authorized",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: "pay_AUTH123",
+          status: "captured",
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await verifyRazorpayPaymentWithApi({
+      orderId: "order_AUTH123",
+      paymentId: "pay_AUTH123",
+      expectedAmountInr: 499,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.status).toBe("captured");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent, type ChangeEvent } from "react";
+import { useState, useEffect, type FormEvent, type ChangeEvent } from "react";
 import { z } from "zod";
 import { PageHeader, Section } from "@/components/layout/SiteChrome";
 import { whatsappUrl } from "@/config/site";
@@ -30,23 +30,26 @@ export const Route = createFileRoute("/register")({
   component: RegisterPage,
 });
 
-export const registrationSchema = z.object({
-  name: z.string().trim().min(1, "Enter your name").max(100),
-  college: z.string().trim().min(1, "Enter your school or college").max(150),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^[0-9+ ]{8,16}$/, "Enter a valid phone number"),
-  email: z.string().trim().email("Enter a valid email").max(255),
-  team_size: z.coerce.number().int().min(1).max(4),
-  event_slug: z.enum(["hackx-1-0", "general"]),
-  track: z.string().max(60).optional().default(""),
-  team_members: z.array(z.string().trim()).optional().default([]),
-  ticket_code: z.string().optional(),
-  famgateway_order_id: z.string().optional(),
-  transaction_id: z.string().trim().min(6, "Enter your 12-digit UPI UTR number").max(100),
-  payment_screenshot: z.string().trim().min(10, "Please upload your payment screenshot"),
-});
+export const registrationSchema = z
+  .object({
+    name: z.string().trim().min(1, "Enter your name").max(100),
+    college: z.string().trim().min(1, "Enter your school or college").max(150),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^[0-9+ ]{8,16}$/, "Enter a valid phone number"),
+    email: z.string().trim().email("Enter a valid email").max(255),
+    team_size: z.coerce.number().int().min(1).max(4),
+    event_slug: z.enum(["hackx-1-0", "general"]),
+    track: z.string().max(60).optional().default(""),
+    team_members: z.array(z.string().trim().max(100)).max(3).optional().default([]),
+    ticket_code: z.string().max(32).optional(),
+    famgateway_order_id: z.string().max(80).optional(),
+    payment_gateway: z.enum(["famgateway", "razorpay", "manual"]).optional().default("famgateway"),
+    transaction_id: z.string().trim().min(6, "Enter your 12-digit UPI UTR number").max(100),
+    payment_screenshot: z.string().trim().min(10, "Please upload your payment screenshot"),
+  })
+  .strict();
 
 export type RegistrationData = z.infer<typeof registrationSchema>;
 
@@ -108,9 +111,13 @@ export const checkFamGatewayStatusServerFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     try {
       const { checkFamGatewayOrderStatus } = await import("@/lib/famgateway.server");
-      const { isOrderOrUtrConfirmed } = await import("@/lib/db.server");
+      const { checkPaymentConfirmation } = await import("@/lib/db.server");
 
-      if (isOrderOrUtrConfirmed(data.orderId, data.utr)) {
+      const dbConf = await checkPaymentConfirmation({
+        orderId: data.orderId,
+        paymentRef: data.utr,
+      });
+      if (dbConf.confirmed) {
         return { status: "success" as const, utr: data.utr };
       }
 
@@ -121,17 +128,33 @@ export const checkFamGatewayStatusServerFn = createServerFn({ method: "POST" })
   });
 
 export const initiateRazorpayOrderServerFn = createServerFn({ method: "POST" })
-  .validator((d: { amount: number; ticketCode: string; customerName: string }) => d)
+  .validator((d: { teamSize: number; ticketCode: string; customerName: string }) => d)
   .handler(async ({ data }) => {
-    const { createRazorpayOrder } = await import("@/lib/razorpay.server");
-    return await createRazorpayOrder({
-      amount: data.amount,
-      receipt: data.ticketCode,
-      notes: {
-        ticket_code: data.ticketCode,
-        customer_name: data.customerName,
-      },
-    });
+    const serverAmount = calculateTicketPrice(data.teamSize);
+    try {
+      const { createRazorpayOrder } = await import("@/lib/razorpay.server");
+      return await createRazorpayOrder({
+        amount: serverAmount,
+        receipt: data.ticketCode,
+        notes: {
+          ticket_code: data.ticketCode,
+          customer_name: data.customerName,
+          team_size: String(data.teamSize),
+        },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to initialize Razorpay order.";
+      console.warn("[Register] Razorpay order init exception:", message);
+      return {
+        ok: false,
+        orderId: "",
+        amount: serverAmount,
+        amountInPaise: Math.round(serverAmount * 100),
+        currency: "INR",
+        keyId: "",
+        error: message,
+      };
+    }
   });
 
 export const verifyRazorpayPaymentServerFn = createServerFn({ method: "POST" })
@@ -140,35 +163,116 @@ export const verifyRazorpayPaymentServerFn = createServerFn({ method: "POST" })
       razorpay_order_id: string;
       razorpay_payment_id: string;
       razorpay_signature: string;
-      amount: number;
+      teamSize: number;
     }) => d,
   )
   .handler(async ({ data }) => {
-    const { verifyRazorpayPaymentSignature } = await import("@/lib/razorpay.server");
-    const valid = verifyRazorpayPaymentSignature(
-      data.razorpay_order_id,
-      data.razorpay_payment_id,
-      data.razorpay_signature,
-    );
-    if (!valid) {
-      return { ok: false as const, error: "Invalid Razorpay payment signature." };
+    try {
+      const expectedAmount = calculateTicketPrice(data.teamSize);
+      const {
+        getRazorpayKeyId,
+        getRazorpayKeySecret,
+        verifyRazorpayPaymentSignature,
+        verifyRazorpayPaymentWithApi,
+      } = await import("@/lib/razorpay.server");
+
+      const valid = verifyRazorpayPaymentSignature(
+        data.razorpay_order_id,
+        data.razorpay_payment_id,
+        data.razorpay_signature,
+      );
+      if (!valid) {
+        return { ok: false as const, error: "Invalid Razorpay payment signature." };
+      }
+
+      // Server-side Razorpay API verification of order_id, amount, currency, and capture status
+      if (getRazorpayKeyId() && getRazorpayKeySecret()) {
+        const apiCheck = await verifyRazorpayPaymentWithApi({
+          orderId: data.razorpay_order_id,
+          paymentId: data.razorpay_payment_id,
+          expectedAmountInr: expectedAmount,
+        });
+        if (!apiCheck.ok) {
+          return {
+            ok: false as const,
+            error: apiCheck.error || "Razorpay payment amount or capture verification failed.",
+          };
+        }
+      }
+
+      const { recordPaymentConfirmation } = await import("@/lib/db.server");
+      await recordPaymentConfirmation({
+        orderId: data.razorpay_order_id,
+        paymentRef: data.razorpay_payment_id,
+        gateway: "razorpay",
+        amount: expectedAmount,
+        status: "confirmed",
+      });
+      return { ok: true as const, paymentId: data.razorpay_payment_id, amount: expectedAmount };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to verify Razorpay payment.";
+      console.warn("[Register] Razorpay verification exception:", message);
+      return { ok: false as const, error: message };
     }
-    const { saveConfirmedPayment } = await import("@/lib/db.server");
-    saveConfirmedPayment(data.razorpay_order_id, data.razorpay_payment_id, data.amount);
-    return { ok: true as const, paymentId: data.razorpay_payment_id };
   });
 
 export const submitRegistrationServerFn = createServerFn({ method: "POST" })
   .validator((d: RegistrationData) => d)
   .handler(async ({ data }) => {
-    const ticketCode = data.ticket_code || generateTicketCode();
-    const amount = calculateTicketPrice(data.team_size);
-    const cleanMembers = (data.team_members || []).map((m) => m.trim()).filter(Boolean);
+    const {
+      hasNullByteDeep,
+      pickAllowedFields,
+      sanitizeErrorMessage,
+      sanitizePlainText,
+    } = await import("@/lib/security.server");
+
+    if (hasNullByteDeep(data)) {
+      return { ok: false, error: "Invalid characters detected in registration payload." };
+    }
+
+    const parsed = registrationSchema.safeParse(data);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message || "Invalid registration payload.",
+      };
+    }
+
+    const safeInput = pickAllowedFields(parsed.data, [
+      "name",
+      "college",
+      "phone",
+      "email",
+      "team_size",
+      "event_slug",
+      "track",
+      "team_members",
+      "ticket_code",
+      "famgateway_order_id",
+      "payment_gateway",
+      "transaction_id",
+      "payment_screenshot",
+    ] as const);
+
+    const cleanName = sanitizePlainText(safeInput.name, 100);
+    const cleanCollege = sanitizePlainText(safeInput.college, 150);
+    const cleanPhone = sanitizePlainText(safeInput.phone, 20);
+    const cleanEmail = sanitizePlainText(safeInput.email, 255);
+    const cleanTrack = sanitizePlainText(safeInput.track || "", 60);
+    const ticketCode = sanitizePlainText(safeInput.ticket_code || "", 32) || generateTicketCode();
+    const amount = calculateTicketPrice(safeInput.team_size);
+    const cleanMembers = (safeInput.team_members || [])
+      .map((m) => sanitizePlainText(m, 100))
+      .filter(Boolean);
     const teamMembersJson = JSON.stringify(cleanMembers);
 
-    // 1. Validate UTR format
+    if (!cleanName || !cleanCollege || !cleanPhone || !cleanEmail) {
+      return { ok: false, error: "All required participant fields must be filled cleanly." };
+    }
+
+    // 1. Validate UTR / payment ID format
     const { validateUtrFormat } = await import("@/lib/famgateway.server");
-    const utrCheck = validateUtrFormat(data.transaction_id);
+    const utrCheck = validateUtrFormat(safeInput.transaction_id);
     if (!utrCheck.valid) {
       return {
         ok: false,
@@ -177,93 +281,223 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
     }
     const cleanUtr = utrCheck.normalized;
 
-    // 2. Prevent duplicate UTR usage across registrations
-    const { checkUtrAlreadyUsed, isOrderOrUtrConfirmed, insertRegistrationRecord } =
-      await import("@/lib/db.server");
-    const isDup = await checkUtrAlreadyUsed(cleanUtr, ticketCode);
-    if (isDup) {
+    const gatewayOrderId = sanitizePlainText(safeInput.famgateway_order_id || "", 80);
+    const resolvedGateway: "famgateway" | "razorpay" | "manual" =
+      safeInput.payment_gateway === "razorpay" ||
+      cleanUtr.startsWith("pay_") ||
+      gatewayOrderId.startsWith("order_")
+        ? "razorpay"
+        : safeInput.payment_gateway === "manual"
+          ? "manual"
+          : "famgateway";
+
+    // 2. Payment screenshot validation & non-strict OCR verification layer
+    const { analyzePaymentScreenshot } = await import("@/lib/screenshot-ocr.server");
+    const ocrResult = await analyzePaymentScreenshot({
+      dataUrl: safeInput.payment_screenshot,
+      expectedUtr: cleanUtr,
+      expectedAmount: amount,
+      gateway: resolvedGateway,
+    });
+    if (!ocrResult.fileValid) {
       return {
         ok: false,
-        error:
-          "This 12-digit UTR has already been registered for an existing ticket. Please check your transaction details.",
+        error: ocrResult.error || "Please upload a valid PNG, JPG, or WEBP payment screenshot (max 5MB).",
       };
     }
 
-    // 3. Determine real payment status
-    const gatewayOrderId = data.famgateway_order_id || "";
+    // 3. Idempotency check + duplicate UTR protection
     let paymentStatus: "confirmed" | "pending_verification" = "pending_verification";
+    let dbResult: {
+      ok: boolean;
+      supabaseSynced?: boolean;
+      idempotent?: boolean;
+      registration?: { payment_status: string; created_at: string };
+      error?: string;
+    };
 
-    if (isOrderOrUtrConfirmed(gatewayOrderId, cleanUtr)) {
-      paymentStatus = "confirmed";
-    } else if (gatewayOrderId) {
-      try {
-        const { checkFamGatewayOrderStatus } = await import("@/lib/famgateway.server");
-        const statusCheck = await checkFamGatewayOrderStatus(gatewayOrderId);
-        if (statusCheck.status === "success") {
-          paymentStatus = "confirmed";
-        }
-      } catch {
-        // Fall back to pending verification
+    try {
+      const {
+        findExistingRegistration,
+        checkUtrAlreadyUsed,
+        checkPaymentConfirmation,
+        recordPaymentConfirmation,
+        insertRegistrationRecord,
+      } = await import("@/lib/db.server");
+
+      const existing = await findExistingRegistration({
+        ticketCode,
+        transactionId: cleanUtr,
+      });
+      if (existing) {
+        return {
+          ok: true,
+          idempotent: true,
+          emailSent: false,
+          ticket: {
+            ticketCode: existing.ticket_code,
+            name: existing.name,
+            college: existing.college,
+            phone: existing.phone,
+            email: existing.email,
+            teamSize: existing.team_size,
+            teamMembers: cleanMembers,
+            track: existing.track || "General Track",
+            eventSlug: existing.event_slug,
+            amount: existing.amount,
+            transactionId: existing.transaction_id,
+            famgatewayOrderId: existing.famgateway_order_id,
+            paymentStatus: existing.payment_status,
+            createdAt: existing.created_at,
+          },
+        };
       }
-    }
 
-    // 4. Save registration (PostgreSQL with persistent local storage redundancy)
-    const dbResult = await insertRegistrationRecord({
-      name: data.name,
-      college: data.college,
-      phone: data.phone,
-      email: data.email,
-      team_size: data.team_size,
-      track: data.track || "",
-      event_slug: data.event_slug,
-      ticket_code: ticketCode,
-      team_members: teamMembersJson,
-      amount,
-      transaction_id: cleanUtr,
-      famgateway_order_id: gatewayOrderId,
-      payment_screenshot: data.payment_screenshot,
-      payment_status: paymentStatus,
-    });
+      const isDup = await checkUtrAlreadyUsed(cleanUtr, ticketCode);
+      if (isDup) {
+        return {
+          ok: false,
+          error:
+            "This transaction reference has already been registered for an existing ticket. Please check your transaction details.",
+        };
+      }
+
+      // 4. Determine real payment status against DB-backed confirmation ledger (with amount check)
+      const confCheck = await checkPaymentConfirmation({
+        orderId: gatewayOrderId,
+        paymentRef: cleanUtr,
+        expectedAmount: amount,
+      });
+
+      if (confCheck.confirmed) {
+        paymentStatus = "confirmed";
+      } else if (gatewayOrderId && resolvedGateway === "famgateway") {
+        try {
+          const { checkFamGatewayOrderStatus } = await import("@/lib/famgateway.server");
+          const statusCheck = await checkFamGatewayOrderStatus(gatewayOrderId);
+          if (statusCheck.status === "success") {
+            paymentStatus = "confirmed";
+            await recordPaymentConfirmation({
+              orderId: gatewayOrderId,
+              paymentRef: statusCheck.utr || cleanUtr,
+              gateway: "famgateway",
+              amount,
+              status: "confirmed",
+            });
+          }
+        } catch {
+          // Fall back to pending verification
+        }
+      }
+
+      // 5. Save registration atomically (PostgreSQL transaction + local backup)
+      dbResult = await insertRegistrationRecord({
+        name: cleanName,
+        college: cleanCollege,
+        phone: cleanPhone,
+        email: cleanEmail,
+        team_size: safeInput.team_size,
+        track: cleanTrack,
+        event_slug: safeInput.event_slug,
+        ticket_code: ticketCode,
+        team_members: teamMembersJson,
+        amount,
+        transaction_id: cleanUtr,
+        famgateway_order_id: gatewayOrderId,
+        payment_gateway: resolvedGateway,
+        payment_screenshot: safeInput.payment_screenshot,
+        ocr_status: ocrResult.ocrStatus,
+        ocr_notes: ocrResult.notes,
+        payment_status: paymentStatus,
+      });
+    } catch (err: unknown) {
+      const safeMsg = sanitizeErrorMessage(err, "Failed to save registration.");
+      console.error("[Register] Registration persistence exception:", safeMsg);
+      return {
+        ok: false,
+        error: safeMsg,
+      };
+    }
 
     if (!dbResult.ok) {
       return {
         ok: false,
-        error: dbResult.error || "Failed to record registration.",
+        error: sanitizeErrorMessage(dbResult.error, "Failed to record registration."),
       };
     }
 
-    // 5. Fallback to anon Supabase client only if service-role insert did not already sync
+    if (dbResult.idempotent && dbResult.registration) {
+      return {
+        ok: true,
+        idempotent: true,
+        emailSent: false,
+        ticket: {
+          ticketCode,
+          name: cleanName,
+          college: cleanCollege,
+          phone: cleanPhone,
+          email: cleanEmail,
+          teamSize: safeInput.team_size,
+          teamMembers: cleanMembers,
+          track: cleanTrack || "General Track",
+          eventSlug: safeInput.event_slug,
+          amount,
+          transactionId: cleanUtr,
+          famgatewayOrderId: gatewayOrderId,
+          paymentStatus: dbResult.registration.payment_status,
+          createdAt: dbResult.registration.created_at,
+        },
+      };
+    }
+
+    // 6. Fallback to anon Supabase client only if service-role insert did not already sync
     if (!dbResult.supabaseSynced) {
       try {
         const { supabase } = await import("@/integrations/supabase/client");
-        const fullRecord = {
-          name: data.name,
-          college: data.college,
-          phone: data.phone,
-          email: data.email,
-          team_size: data.team_size,
-          track: data.track || "",
-          event_slug: data.event_slug,
-          ticket_code: ticketCode,
-          team_members: teamMembersJson,
-          amount,
-          transaction_id: cleanUtr,
-          payment_screenshot: data.payment_screenshot,
-          payment_status: paymentStatus,
-        };
+        const fullRecord = pickAllowedFields(
+          {
+            name: cleanName,
+            college: cleanCollege,
+            phone: cleanPhone,
+            email: cleanEmail,
+            team_size: safeInput.team_size,
+            track: cleanTrack,
+            event_slug: safeInput.event_slug,
+            ticket_code: ticketCode,
+            team_members: teamMembersJson,
+            amount,
+            transaction_id: cleanUtr,
+            payment_screenshot: safeInput.payment_screenshot,
+            payment_status: paymentStatus,
+          },
+          [
+            "name",
+            "college",
+            "phone",
+            "email",
+            "team_size",
+            "track",
+            "event_slug",
+            "ticket_code",
+            "team_members",
+            "amount",
+            "transaction_id",
+            "payment_screenshot",
+            "payment_status",
+          ] as const,
+        );
         const { error } = await supabase.from("registrations").insert(fullRecord);
         if (error) {
           console.warn("[Register] Full record insert notice:", error.message);
           if (error.code === "PGRST204" || error.message?.includes("column")) {
-            // Fallback to core fields if payment columns don't exist yet in Supabase
             const coreRecord = {
-              name: data.name,
-              college: data.college,
-              phone: data.phone,
-              email: data.email,
-              team_size: data.team_size,
-              track: data.track || "",
-              event_slug: data.event_slug,
+              name: cleanName,
+              college: cleanCollege,
+              phone: cleanPhone,
+              email: cleanEmail,
+              team_size: safeInput.team_size,
+              track: cleanTrack,
+              event_slug: safeInput.event_slug,
             };
             await supabase.from("registrations").insert(coreRecord);
           }
@@ -273,18 +507,18 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
       }
     }
 
-    // 6. Send confirmation email
+    // 7. Send confirmation email
     let emailSent = false;
     try {
       const { completeRegistrationConfirmation } =
         await import("@/lib/registration-confirmation.server");
       const res = await completeRegistrationConfirmation({
-        to: data.email,
-        name: data.name,
-        college: data.college,
-        teamSize: data.team_size,
-        track: data.track,
-        eventSlug: data.event_slug,
+        to: cleanEmail,
+        name: cleanName,
+        college: cleanCollege,
+        teamSize: safeInput.team_size,
+        track: cleanTrack,
+        eventSlug: safeInput.event_slug,
         ticketCode,
         amount,
         transactionId: cleanUtr,
@@ -300,14 +534,14 @@ export const submitRegistrationServerFn = createServerFn({ method: "POST" })
       emailSent,
       ticket: {
         ticketCode,
-        name: data.name,
-        college: data.college,
-        phone: data.phone,
-        email: data.email,
-        teamSize: data.team_size,
+        name: cleanName,
+        college: cleanCollege,
+        phone: cleanPhone,
+        email: cleanEmail,
+        teamSize: safeInput.team_size,
         teamMembers: cleanMembers,
-        track: data.track || "General Track",
-        eventSlug: data.event_slug,
+        track: cleanTrack || "General Track",
+        eventSlug: safeInput.event_slug,
         amount,
         transactionId: cleanUtr,
         famgatewayOrderId: gatewayOrderId,
@@ -342,14 +576,20 @@ function RegisterPage() {
   const [paymentScreenshot, setPaymentScreenshot] = useState<string>("");
   const [screenshotFileName, setScreenshotFileName] = useState<string>("");
 
-  // FamGateway Dynamic State
-  const [ticketCode] = useState(() => generateTicketCode());
-  const [gatewayOrder, setGatewayOrder] = useState<{
+  // Separated Gateway States (FamGateway vs Razorpay)
+  const [ticketCode, setTicketCode] = useState(() => generateTicketCode());
+  const [famgatewayOrder, setFamgatewayOrder] = useState<{
     qrUrl?: string;
     upiIntent?: string;
     checkoutUrl?: string;
     orderId?: string;
     payableAmount?: number;
+  } | null>(null);
+  const [razorpayOrder, setRazorpayOrder] = useState<{
+    orderId: string;
+    paymentId: string;
+    payableAmount: number;
+    verified: boolean;
   } | null>(null);
   const [loadingGateway, setLoadingGateway] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
@@ -358,6 +598,41 @@ function RegisterPage() {
   const [loadingRazorpay, setLoadingRazorpay] = useState(false);
 
   const totalAmount = calculateTicketPrice(teamSize);
+
+  // Lazy-initialize FamGateway only when checkout is active on the FamGateway tab
+  useEffect(() => {
+    if (step !== "checkout" || paymentMethod !== "famgateway" || famgatewayOrder) {
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingGateway(true);
+    initiateFamGatewayOrderServerFn({
+      data: {
+        amount: totalAmount,
+        customerName: name.trim(),
+        customerPhone: phone.trim(),
+        ticketCode,
+      },
+    })
+      .then((order) => {
+        if (!cancelled && order.ok) {
+          setFamgatewayOrder(order);
+        }
+      })
+      .catch((err) => {
+        console.warn("[Register] FamGateway init error:", err);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingGateway(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [step, paymentMethod, famgatewayOrder, totalAmount, name, phone, ticketCode]);
 
   const loadRazorpayScript = (): Promise<boolean> => {
     if (typeof window === "undefined") return Promise.resolve(false);
@@ -375,6 +650,7 @@ function RegisterPage() {
   const handleRazorpayCheckout = async () => {
     setErrors({});
     setLoadingRazorpay(true);
+    let modalOpened = false;
     try {
       const loaded = await loadRazorpayScript();
       if (!loaded) {
@@ -384,7 +660,7 @@ function RegisterPage() {
 
       const orderRes = await initiateRazorpayOrderServerFn({
         data: {
-          amount: totalAmount,
+          teamSize,
           ticketCode,
           customerName: name.trim(),
         },
@@ -395,11 +671,24 @@ function RegisterPage() {
         return;
       }
 
+      if (!orderRes.keyId) {
+        setErrors({ submit: "Razorpay Key ID is not configured." });
+        return;
+      }
+
       const RazorpayCtor = (
         window as unknown as {
-          Razorpay: new (opts: Record<string, unknown>) => { open: () => void };
+          Razorpay?: new (opts: Record<string, unknown>) => {
+            open: () => void;
+            on?: (event: string, cb: (res: unknown) => void) => void;
+          };
         }
       ).Razorpay;
+
+      if (!RazorpayCtor) {
+        setErrors({ submit: "Razorpay Checkout failed to initialize. Please refresh and try again." });
+        return;
+      }
 
       const rzp = new RazorpayCtor({
         key: orderRes.keyId,
@@ -414,38 +703,69 @@ function RegisterPage() {
           contact: phone.trim(),
         },
         theme: { color: "#10b981" },
+        modal: {
+          ondismiss: () => {
+            setLoadingRazorpay(false);
+          },
+        },
         handler: async (response: {
           razorpay_order_id: string;
           razorpay_payment_id: string;
           razorpay_signature: string;
         }) => {
-          const verifyRes = await verifyRazorpayPaymentServerFn({
-            data: {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              amount: totalAmount,
-            },
-          });
-
-          if (verifyRes.ok) {
-            setGatewayOrder({
-              orderId: response.razorpay_order_id,
-              payableAmount: totalAmount,
+          try {
+            const verifyRes = await verifyRazorpayPaymentServerFn({
+              data: {
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                teamSize,
+              },
             });
-            setTransactionId(response.razorpay_payment_id);
-            setStatusMessage("✓ Razorpay payment verified! Click Complete Registration below.");
-          } else {
-            setErrors({ submit: verifyRes.error || "Payment verification failed." });
+
+            if (verifyRes.ok) {
+              setRazorpayOrder({
+                orderId: response.razorpay_order_id,
+                paymentId: response.razorpay_payment_id,
+                payableAmount: totalAmount,
+                verified: true,
+              });
+              setTransactionId(response.razorpay_payment_id);
+              setStatusMessage(
+                "✓ Razorpay payment verified! Upload your payment screenshot below and click Confirm Payment & Get Ticket.",
+              );
+            } else {
+              setErrors({ submit: verifyRes.error || "Payment verification failed." });
+            }
+          } catch (verifyErr: unknown) {
+            setErrors({
+              submit:
+                verifyErr instanceof Error
+                  ? verifyErr.message
+                  : "Payment verification request failed. Please contact support.",
+            });
+          } finally {
+            setLoadingRazorpay(false);
           }
         },
       });
 
+      rzp.on?.("payment.failed", (failedRes: unknown) => {
+        const errInfo = (failedRes as { error?: { description?: string } })?.error;
+        setErrors({
+          submit: errInfo?.description || "Razorpay payment failed. Please try again.",
+        });
+        setLoadingRazorpay(false);
+      });
+
+      modalOpened = true;
       rzp.open();
     } catch (err) {
       setErrors({ submit: err instanceof Error ? err.message : "Razorpay checkout failed." });
     } finally {
-      setLoadingRazorpay(false);
+      if (!modalOpened) {
+        setLoadingRazorpay(false);
+      }
     }
   };
 
@@ -489,6 +809,12 @@ function RegisterPage() {
         delete copy["payment_screenshot"];
         return copy;
       });
+    };
+    reader.onerror = () => {
+      setErrors((prev) => ({
+        ...prev,
+        ["payment_screenshot"]: "Failed to read image file. Please try another image.",
+      }));
     };
     reader.readAsDataURL(file);
   };
@@ -536,36 +862,14 @@ function RegisterPage() {
     }
 
     setErrors({});
+    setStatusMessage("");
     setStep("checkout");
     window.scrollTo({ top: 120, behavior: "smooth" });
-
-    // Initialize FamGateway Order
-    setLoadingGateway(true);
-    setStatusMessage("");
-    initiateFamGatewayOrderServerFn({
-      data: {
-        amount: totalAmount,
-        customerName: name.trim(),
-        customerPhone: phone.trim(),
-        ticketCode,
-      },
-    })
-      .then((order) => {
-        if (order.ok) {
-          setGatewayOrder(order);
-        }
-      })
-      .catch((err) => {
-        console.warn("[Register] FamGateway init error:", err);
-      })
-      .finally(() => {
-        setLoadingGateway(false);
-      });
   };
 
   // Live status check from FamGateway API
   const handleCheckStatus = async () => {
-    const targetOrderId = gatewayOrder?.orderId || ticketCode;
+    const targetOrderId = famgatewayOrder?.orderId || ticketCode;
     setCheckingStatus(true);
     setStatusMessage("");
     try {
@@ -610,7 +914,11 @@ function RegisterPage() {
       track: event === "hackx-1-0" ? track : "",
       team_members: activeMembers,
       ticket_code: ticketCode,
-      famgateway_order_id: gatewayOrder?.orderId || ticketCode,
+      famgateway_order_id:
+        paymentMethod === "razorpay"
+          ? razorpayOrder?.orderId || ""
+          : famgatewayOrder?.orderId || ticketCode,
+      payment_gateway: paymentMethod,
       transaction_id: transactionId.trim(),
       payment_screenshot: paymentScreenshot,
     };
@@ -648,9 +956,13 @@ function RegisterPage() {
   };
 
   const copyTicketId = (id: string) => {
-    navigator.clipboard.writeText(id);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      void navigator.clipboard?.writeText(id)?.catch(() => {});
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard API unavailable
+    }
   };
 
   const wa = (
@@ -872,7 +1184,9 @@ function RegisterPage() {
                   setTransactionId("");
                   setPaymentScreenshot("");
                   setScreenshotFileName("");
-                  setGatewayOrder(null);
+                  setFamgatewayOrder(null);
+                  setRazorpayOrder(null);
+                  setTicketCode(generateTicketCode());
                 }}
                 className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4"
               >
@@ -893,7 +1207,7 @@ function RegisterPage() {
               <span
                 className={`font-semibold ${step === "checkout" ? "text-primary" : "text-muted-foreground"}`}
               >
-                2. FamGateway UPI Checkout
+                2. Checkout &amp; Payment
               </span>
             </div>
 
@@ -1153,8 +1467,9 @@ function RegisterPage() {
                 <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-background/60 p-1.5">
                   <button
                     type="button"
+                    disabled={Boolean(razorpayOrder?.verified)}
                     onClick={() => setPaymentMethod("famgateway")}
-                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
                       paymentMethod === "famgateway"
                         ? "bg-primary text-primary-foreground shadow-sm"
                         : "text-muted-foreground hover:text-foreground"
@@ -1197,12 +1512,14 @@ function RegisterPage() {
                     <button
                       type="button"
                       onClick={handleRazorpayCheckout}
-                      disabled={loadingRazorpay}
+                      disabled={loadingRazorpay || Boolean(razorpayOrder?.verified)}
                       className="btn-silver mt-4 inline-flex w-full justify-center py-2.5 text-xs font-semibold disabled:opacity-60"
                     >
-                      {loadingRazorpay
-                        ? "Opening Razorpay Checkout…"
-                        : `Pay ₹${totalAmount} with Razorpay`}
+                      {razorpayOrder?.verified
+                        ? `✓ Paid ₹${razorpayOrder.payableAmount} via Razorpay`
+                        : loadingRazorpay
+                          ? "Opening Razorpay Checkout…"
+                          : `Pay ₹${totalAmount} with Razorpay`}
                     </button>
 
                     {statusMessage && (
@@ -1235,7 +1552,7 @@ function RegisterPage() {
                     <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
                       Scan with Google Pay, PhonePe, Paytm, FamApp, or any UPI app to transfer{" "}
                       <strong className="text-foreground">
-                        ₹{gatewayOrder?.payableAmount || totalAmount}
+                        ₹{famgatewayOrder?.payableAmount || totalAmount}
                       </strong>{" "}
                       directly.
                     </p>
@@ -1247,15 +1564,15 @@ function RegisterPage() {
                           <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                           Generating dynamic UPI QR…
                         </div>
-                      ) : gatewayOrder?.qrUrl ? (
+                      ) : famgatewayOrder?.qrUrl ? (
                         <div className="text-center">
                           <img
-                            src={gatewayOrder.qrUrl}
+                            src={famgatewayOrder.qrUrl}
                             alt="FamGateway Dynamic UPI QR Code"
                             className="mx-auto h-48 w-48 rounded-lg border border-border bg-white p-2 shadow-sm"
                           />
                           <span className="mt-2 block font-mono text-[11px] text-muted-foreground">
-                            Order Ref: {gatewayOrder.orderId || ticketCode}
+                            Order Ref: {famgatewayOrder.orderId || ticketCode}
                           </span>
                         </div>
                       ) : (
@@ -1266,9 +1583,9 @@ function RegisterPage() {
                     </div>
 
                     {/* 1-Tap Mobile Intent Link */}
-                    {gatewayOrder?.upiIntent && (
+                    {famgatewayOrder?.upiIntent && (
                       <a
-                        href={gatewayOrder.upiIntent}
+                        href={famgatewayOrder.upiIntent}
                         className="btn-silver mt-3 inline-flex w-full justify-center py-2.5 text-xs font-semibold"
                       >
                         📱 Tap here to pay on Mobile UPI (PhonePe / GPay / FamApp)
@@ -1276,10 +1593,10 @@ function RegisterPage() {
                     )}
 
                     {/* Hosted Checkout URL if provided */}
-                    {gatewayOrder?.checkoutUrl && (
+                    {famgatewayOrder?.checkoutUrl && (
                       <div className="mt-2 text-center">
                         <a
-                          href={gatewayOrder.checkoutUrl}
+                          href={famgatewayOrder.checkoutUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-[11px] text-primary hover:underline"
@@ -1302,9 +1619,13 @@ function RegisterPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          navigator.clipboard.writeText("clubhackx@gmail.com");
-                          setCopied(true);
-                          setTimeout(() => setCopied(false), 2000);
+                          try {
+                            void navigator.clipboard?.writeText("clubhackx@gmail.com")?.catch(() => {});
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 2000);
+                          } catch {
+                            // Clipboard API unavailable
+                          }
                         }}
                         className="rounded border border-input px-2 py-1 text-xs font-medium text-foreground hover:bg-accent transition"
                       >

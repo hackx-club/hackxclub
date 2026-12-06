@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { validateSafeOutboundUrl } from "./security.server";
 
 export interface FamGatewayOrderParams {
   amount: number;
@@ -78,6 +79,11 @@ export function validateUtrFormat(rawUtr: string): {
 
   // Standard 12-digit numerical UPI UTR
   if (/^\d{12}$/.test(clean)) {
+    return { valid: true, normalized: clean };
+  }
+
+  // Razorpay payment IDs (e.g., pay_29QQoUBi66xm2f)
+  if (/^pay_[a-zA-Z0-9]{6,24}$/.test(clean)) {
     return { valid: true, normalized: clean };
   }
 
@@ -168,19 +174,19 @@ export async function createFamGatewayOrder(
       order_id: orderId,
     };
 
-    // Only supply webhook_url if it is a publicly resolvable HTTPS URL (avoiding 400 rejection by gateway)
+    // SSRF-hardened outbound webhook URL check (HTTPS-only, blocks private/loopback/metadata IPs)
     const configuredWebhook = (
       params.webhookUrl ||
       process.env["FAMGATEWAY_WEBHOOK_URL"] ||
       ""
     ).trim();
-    if (
-      configuredWebhook &&
-      configuredWebhook.startsWith("https://") &&
-      !configuredWebhook.includes("localhost") &&
-      !configuredWebhook.includes("127.0.0.1")
-    ) {
-      bodyPayload["webhook_url"] = configuredWebhook;
+    if (configuredWebhook) {
+      const safeUrl = validateSafeOutboundUrl(configuredWebhook);
+      if (safeUrl.valid && safeUrl.normalized) {
+        bodyPayload["webhook_url"] = safeUrl.normalized;
+      } else {
+        console.warn("[FamGateway] Ignored unsafe webhook_url:", safeUrl.error);
+      }
     }
 
     const response = await fetch("https://famgateway.in/api/create-order", {

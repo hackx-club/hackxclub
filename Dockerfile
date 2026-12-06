@@ -57,6 +57,7 @@ RUN addgroup --system --gid 1001 nodejs && \
 
 # Copy bundled production artifacts from builder stage
 COPY --from=builder --chown=nodejs:nodejs /app/.output ./.output
+RUN mkdir -p /app/data && chown nodejs:nodejs /app/data
 
 # Switch to unprivileged user
 USER nodejs

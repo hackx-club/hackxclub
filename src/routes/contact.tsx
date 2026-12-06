@@ -33,54 +33,42 @@ export const schema = z.object({
 export const submitContactMessageServerFn = createServerFn({ method: "POST" })
   .validator((d: z.infer<typeof schema>) => d)
   .handler(async ({ data }) => {
-    let saved = false;
-    const { getSql, ensurePostgresSchema, getSupabaseAdminClient } =
-      await import("@/lib/db.server");
+    const { hasNullByteDeep, pickAllowedFields, sanitizeErrorMessage, sanitizePlainText } =
+      await import("@/lib/security.server");
 
-    // 1. Save to Postgres if available
-    const sql = await getSql();
-    if (sql) {
-      try {
-        await ensurePostgresSchema(sql);
-        await sql`
-          INSERT INTO public.contact_messages (name, email, message)
-          VALUES (${data.name}, ${data.email}, ${data.message});
-        `;
-        await sql.end();
-        saved = true;
-      } catch (err: unknown) {
-        console.warn("[Contact] Postgres insert error:", err);
-        await sql.end().catch(() => {});
-      }
+    if (hasNullByteDeep(data)) {
+      return { ok: false, error: "Invalid characters in request." };
     }
 
-    // 2. Dual-write or fallback to Supabase (prefer service role, fallback to anon insert)
-    let supaSaved = false;
-    const supaAdmin = await getSupabaseAdminClient();
-    if (supaAdmin) {
-      try {
-        const { error } = await supaAdmin.from("contact_messages").insert(data);
-        if (!error) {
-          saved = true;
-          supaSaved = true;
-        }
-      } catch {
-        // ignore
-      }
+    const parsed = schema.strict().safeParse(data);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message || "Invalid contact form input.",
+      };
     }
 
-    if (!supaSaved) {
-      try {
-        const { supabase } = await import("@/integrations/supabase/client");
-        const { error } = await supabase.from("contact_messages").insert(data);
-        if (!error) saved = true;
-      } catch {
-        // Supabase is optional in localdb mode
-      }
+    const cleanInput = pickAllowedFields(
+      {
+        name: sanitizePlainText(parsed.data.name, 100),
+        email: sanitizePlainText(parsed.data.email, 255),
+        message: sanitizePlainText(parsed.data.message, 1000),
+      },
+      ["name", "email", "message"] as const,
+    );
+
+    if (!cleanInput.name || !cleanInput.email || !cleanInput.message) {
+      return { ok: false, error: "All fields are required." };
     }
 
-    if (saved) return { ok: true };
-    return { ok: false, error: "Failed to send message" };
+    try {
+      const { insertContactMessage } = await import("@/lib/db.server");
+      const saved = await insertContactMessage(cleanInput);
+      if (saved) return { ok: true };
+      return { ok: false, error: "Failed to send message" };
+    } catch (err: unknown) {
+      return { ok: false, error: sanitizeErrorMessage(err, "Failed to send message") };
+    }
   });
 
 const field =

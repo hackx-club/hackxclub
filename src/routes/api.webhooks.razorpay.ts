@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { verifyRazorpayWebhookSignature, type RazorpayWebhookPayload } from "@/lib/razorpay.server";
-import { saveConfirmedPayment, updateRegistrationStatus } from "@/lib/db.server";
+import {
+  recordPaymentConfirmation,
+  recordWebhookEventIdempotent,
+  updateRegistrationStatus,
+} from "@/lib/db.server";
 
 export const Route = createFileRoute("/api/webhooks/razorpay")({
   staticData: { sitemap: false },
@@ -69,18 +73,66 @@ export const Route = createFileRoute("/api/webhooks/razorpay")({
         }
 
         const isSuccessful = event === "payment.captured" || event === "order.paid";
+        const receiptCode = String(
+          (orderEntity as Record<string, unknown> | undefined)?.["receipt"] ||
+            (paymentEntity?.["notes"] as Record<string, unknown> | undefined)?.["ticket_code"] ||
+            "",
+        ).trim();
 
         if (isSuccessful) {
-          saveConfirmedPayment(orderId, paymentId || undefined, amount);
-          await updateRegistrationStatus(
-            {
-              famgatewayOrderId: orderId,
-              ticketCode: orderId,
-              transactionId: paymentId || orderId,
-            },
-            "confirmed",
-            paymentId || undefined,
-          );
+          const eventId = (
+            request.headers.get("x-razorpay-event-id") ||
+            `rzp:${event}:${orderId}:${paymentId}`
+          ).trim();
+          try {
+            const isFirstDelivery = await recordWebhookEventIdempotent({
+              eventId,
+              gateway: "razorpay",
+              eventType: event,
+              orderId,
+            });
+            if (!isFirstDelivery) {
+              return new Response(
+                JSON.stringify({
+                  received: true,
+                  deduplicated: true,
+                  event,
+                  order_id: orderId,
+                }),
+                {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" },
+                },
+              );
+            }
+
+            await recordPaymentConfirmation({
+              orderId,
+              paymentRef: paymentId || undefined,
+              gateway: "razorpay",
+              amount,
+              status: "confirmed",
+              eventId,
+            });
+            await updateRegistrationStatus(
+              {
+                famgatewayOrderId: orderId,
+                ticketCode: receiptCode || undefined,
+                transactionId: paymentId || orderId,
+              },
+              "confirmed",
+              paymentId || undefined,
+            );
+          } catch (err: unknown) {
+            console.error("[Razorpay Webhook] Failed to reconcile payment:", err);
+            return new Response(
+              JSON.stringify({ error: "Failed to persist webhook payment state" }),
+              {
+                status: 500,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
+          }
         }
 
         return new Response(
