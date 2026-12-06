@@ -101,6 +101,23 @@ export const sponsors = [
     tagline: "",
     logo: "surfersway",
   },
+  {
+    name: "Craftora",
+    tagline: "Community Partner",
+    logo: "craftora",
+    website: "https://craftora.tech",
+    linkedin: "https://www.linkedin.com/company/craftorahq/",
+    x: "https://x.com/craftorahq",
+  },
+  {
+    name: "Osen",
+    tagline: "Community Partner",
+    logo: "osen",
+    website: "https://osen.live",
+    linkedin: "https://www.linkedin.com/company/osenofficial",
+    x: "https://x.com/osenofficial",
+    instagram: "https://www.instagram.com/osenofficial/",
+  },
 ];
 
 export const hackx1 = {
