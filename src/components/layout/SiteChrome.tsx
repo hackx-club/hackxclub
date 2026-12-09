@@ -6,6 +6,9 @@ import { DecodeText } from "@/components/DecodeText";
 import { sponsors } from "@/content/site-content";
 import sponsorPsp from "@/assets/sponsor-psp.webp";
 import sponsorSurfersway from "@/assets/sponsor-surfersway.svg";
+import sponsorCraftora from "@/assets/Sponser-Craftora-logo.png";
+import sponsorOsen from "@/assets/Sponser-osen logo.png";
+import sponsorDevswarm from "@/assets/sponsor-devswarm.jpg";
 
 export function Logo() {
   return (
@@ -241,6 +244,9 @@ export function CtaBanner({ title, body }: { title: string; body?: string }) {
 const sponsorLogos: Record<string, string> = {
   psp: sponsorPsp,
   surfersway: sponsorSurfersway,
+  craftora: sponsorCraftora,
+  osen: sponsorOsen,
+  devswarm: sponsorDevswarm,
 };
 
 export function SponsorMarquee() {
