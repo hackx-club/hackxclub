@@ -38,6 +38,8 @@ const VALID_1X1_PNG =
 describe("Payment Screenshot OCR, Gateway Tracking & 24h Daily Report", () => {
   const dataDir = path.resolve(process.cwd(), "data");
   let origRegistrations: string | null = null;
+  const origSupaKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  const origSupaUrl = process.env["SUPABASE_URL"];
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -45,6 +47,8 @@ describe("Payment Screenshot OCR, Gateway Tracking & 24h Daily Report", () => {
     mockPgSql.mockRejectedValue(new Error("DB mocked offline"));
     delete process.env["DATABASE_URL"];
     delete process.env["LOVABLE_DB_MIGRATION_URL"];
+    delete process.env["SUPABASE_SERVICE_ROLE_KEY"];
+    delete process.env["SUPABASE_URL"];
     process.env["DISABLE_TESSERACT_OCR"] = "true";
     process.env["SMTP_USER"] = "clubhackx@gmail.com";
     process.env["SMTP_PASS"] = "mockpass1234";
@@ -57,6 +61,8 @@ describe("Payment Screenshot OCR, Gateway Tracking & 24h Daily Report", () => {
 
   afterEach(async () => {
     await closeDatabasePool();
+    if (origSupaKey !== undefined) process.env["SUPABASE_SERVICE_ROLE_KEY"] = origSupaKey;
+    if (origSupaUrl !== undefined) process.env["SUPABASE_URL"] = origSupaUrl;
     const regPath = path.join(dataDir, "registrations.json");
     if (origRegistrations !== null) fs.writeFileSync(regPath, origRegistrations, "utf-8");
   });

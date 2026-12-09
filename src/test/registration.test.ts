@@ -21,11 +21,11 @@ describe("registration form & ticket pricing", () => {
     expect(registrationSchema.safeParse(ok).success).toBe(true);
   });
 
-  it("calculates correct ₹499 per participant pricing", () => {
-    expect(calculateTicketPrice(1)).toBe(499);
-    expect(calculateTicketPrice(2)).toBe(998);
-    expect(calculateTicketPrice(3)).toBe(1497);
-    expect(calculateTicketPrice(4)).toBe(1996);
+  it("calculates correct ₹20 per participant pricing", () => {
+    expect(calculateTicketPrice(1)).toBe(20);
+    expect(calculateTicketPrice(2)).toBe(40);
+    expect(calculateTicketPrice(3)).toBe(60);
+    expect(calculateTicketPrice(4)).toBe(80);
   });
 
   it("requires transaction_id", () => {
