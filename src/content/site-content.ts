@@ -118,6 +118,11 @@ export const sponsors = [
     x: "https://x.com/osenofficial",
     instagram: "https://www.instagram.com/osenofficial/",
   },
+  {
+    name: "DevSwarm",
+    tagline: "High Velocity Engineering (HiVE)",
+    logo: "devswarm",
+  },
 ];
 
 export const hackx1 = {
