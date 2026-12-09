@@ -980,7 +980,7 @@ export async function findExistingRegistration(params: {
         if (cleanTicket) retry = retry.eq("ticket_code", cleanTicket);
         if (cleanUtr) retry = retry.ilike("transaction_id", cleanUtr);
         const res = await retry;
-        data = res.data;
+        data = res.data as unknown as typeof data;
         error = res.error;
       }
       if (!error && data && data.length > 0) {
@@ -1660,7 +1660,7 @@ export async function fetchRegistrationsCursorPage(opts?: {
         const retry = await runSupaCursor(
           includeScreenshots ? `${SUPA_BASE_COLS}, payment_screenshot` : SUPA_BASE_COLS,
         );
-        data = retry.data;
+        data = retry.data as unknown as typeof data;
         error = retry.error;
       }
 
@@ -1820,7 +1820,7 @@ export async function fetchRegistrationsOffsetPage(opts?: {
         const retry = await runSupaOffset(
           includeScreenshots ? `${SUPA_BASE_COLS}, payment_screenshot` : SUPA_BASE_COLS,
         );
-        data = retry.data;
+        data = retry.data as unknown as typeof data;
         count = retry.count;
         error = retry.error;
       }
@@ -2010,7 +2010,7 @@ export async function getRegistrationAggregateStats(): Promise<RegistrationStats
         const retry = await supa
           .from("registrations")
           .select("track, amount, team_size, payment_status, transaction_id");
-        data = retry.data;
+        data = retry.data as unknown as typeof data;
         error = retry.error;
       }
       if (!error && data) {
@@ -2361,7 +2361,7 @@ export async function fetchRegistrationsInWindow(hours = 24): Promise<DbRegistra
           .select(SUPA_BASE_COLS)
           .gte("created_at", cutoffIso)
           .order("created_at", { ascending: false });
-        data = retry.data;
+        data = retry.data as unknown as typeof data;
         error = retry.error;
       }
       if (!error && data) {
@@ -2444,7 +2444,7 @@ export async function fetchAllRegistrationsWithMeta(opts?: {
           .from("registrations")
           .select(includeScreenshots ? `${SUPA_BASE_COLS}, payment_screenshot` : SUPA_BASE_COLS)
           .order("created_at", { ascending: false });
-        data = retry.data;
+        data = retry.data as unknown as typeof data;
         error = retry.error;
       }
       if (!error && data) {
